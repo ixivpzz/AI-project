@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI 日记本</string>
+    <string name="welcome_title">AI 日记本</string>
+    <string name="welcome_subtitle">把每天的照片整理成温柔的第一人称记录，所有数据仅保存在你的设备本地。</string>
+    <string name="welcome_badge">纯本地 · 加密存储 · 自带模型密钥</string>
+</resources>
