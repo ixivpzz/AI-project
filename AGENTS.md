@@ -115,7 +115,7 @@
 - 所有跨层调用走接口，方便测试。
 
 ```
-app/src/main/java/com/yourname/aidiary/
+app/src/main/java/io/github/ixivpzz/aidiary/
 ├── App.kt
 ├── MainActivity.kt
 ├── core/
@@ -151,7 +151,7 @@ app/src/main/java/com/yourname/aidiary/
     └── settings/
 ```
 
-包名 `com.yourname.aidiary` 是占位，发布前必须改。
+当前包名已由占位 `com.yourname.aidiary` 正式替换为 `io.github.ixivpzz.aidiary`。
 
 ---
 

@@ -66,7 +66,7 @@
 - `di`：手写依赖注入容器（`AppContainer`），在 `App.kt` 中统一装配各层实例。
 
 ```text
-app/src/main/java/com/yourname/aidiary/
+app/src/main/java/io/github/ixivpzz/aidiary/
 ├── App.kt
 ├── MainActivity.kt
 ├── di/                      # 手写 DI 容器装配
@@ -95,7 +95,7 @@ app/src/main/java/com/yourname/aidiary/
     └── settings/            # 设置页
 ```
 
-> **发布前包名提醒**：当前 `com.yourname.aidiary` 为占位包名。正式发布前请务必在 `app/build.gradle.kts` 中修改 `namespace` 与 `applicationId`，并同步调整源码包名与 `app/proguard-rules.pro` 中的包路径规则。
+> **包名说明**：当前应用包名与命名空间为 `io.github.ixivpzz.aidiary`。如二次分发或独立上架，请在 `app/build.gradle.kts` 中修改 `namespace` 与 `applicationId`，并同步调整源码包名与 `app/proguard-rules.pro` 中的包路径规则。
 
 ---
 

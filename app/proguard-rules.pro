@@ -48,11 +48,11 @@
 -if @kotlinx.serialization.Serializable class **
 -keep class <1>$$serializer { *; }
 
--keep,includedescriptorclasses class com.yourname.aidiary.**$$serializer { *; }
--keepclassmembers class com.yourname.aidiary.** {
+-keep,includedescriptorclasses class io.github.ixivpzz.aidiary.**$$serializer { *; }
+-keepclassmembers class io.github.ixivpzz.aidiary.** {
     *** Companion;
 }
--keepclasseswithmembers class com.yourname.aidiary.** {
+-keepclasseswithmembers class io.github.ixivpzz.aidiary.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
@@ -64,9 +64,9 @@
 }
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
--keep class com.yourname.aidiary.data.local.AppDatabase* { *; }
--keep class com.yourname.aidiary.data.local.dao.* { *; }
--keep class com.yourname.aidiary.data.local.entity.* { *; }
+-keep class io.github.ixivpzz.aidiary.data.local.AppDatabase* { *; }
+-keep class io.github.ixivpzz.aidiary.data.local.dao.* { *; }
+-keep class io.github.ixivpzz.aidiary.data.local.entity.* { *; }
 -dontwarn androidx.room.paging.**
 
 # ------------------------------------------------------------------------------

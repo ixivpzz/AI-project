@@ -11,11 +11,11 @@ plugins {
 }
 
 android {
-    namespace = "com.yourname.aidiary"
+    namespace = "io.github.ixivpzz.aidiary"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.yourname.aidiary"
+        applicationId = "io.github.ixivpzz.aidiary"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
