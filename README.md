@@ -198,3 +198,9 @@ CI 工作流定义在 [.github/workflows/android-ci.yml](./.github/workflows/and
 - **ML Kit 首次离线降级**：中文端侧文字识别依赖设备端识别模型，首次在无网络或缺少 Google Play Services 的环境下调用时可能无法拉取模型，应用会自动跳过 OCR 并继续正常生成流程。
 - **加密数据库不可 `adb backup`**：应用已配置 `android:allowBackup="false"` 且使用 SQLCipher + Keystore 加密存储，无法通过 `adb backup` 导出或直接读取明文数据库文件。
 - **Android 14+ 部分照片授权**：在 Android 14 及以上系统选择「仅允许访问部分照片」时，应用仅能读取用户勾选的照片范围；你随时可以通过系统 Photo Picker 补充挑选任意照片。
+
+---
+
+## 开源协议
+
+本项目基于 [Apache License 2.0](./LICENSE) 开源。
