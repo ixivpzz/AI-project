@@ -35,8 +35,8 @@ android {
     fun signingProp(
         envKey: String,
         propKey: String,
-    ): String? = System.getenv(envKey)?.takeIf { it.isNotBlank() }
-        ?: keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+    ): String? = System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: keystoreProperties.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
 
     val releaseStoreFile = signingProp("ANDROID_KEYSTORE_PATH", "storeFile")
         ?.let { rootProject.file(it) }

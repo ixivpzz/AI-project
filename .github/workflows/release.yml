@@ -80,10 +80,23 @@ jobs:
           KEYSTORE_FILE="${RUNNER_TEMP}/aidiary-release.jks"
           printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 --decode > "${KEYSTORE_FILE}"
           if [ ! -s "${KEYSTORE_FILE}" ]; then
-            echo "Decoded keystore file is empty." >&2
+            echo "::error::Decoded keystore file is empty. Check ANDROID_KEYSTORE_BASE64." >&2
             exit 1
           fi
-          ANDROID_KEYSTORE_PATH="${KEYSTORE_FILE}" ./gradlew assembleRelease --no-daemon
+          CLEAN_STORE_PASS="$(printf '%s' "${KEYSTORE_PASSWORD}" | tr -d '\r\n')"
+          CLEAN_KEY_PASS="$(printf '%s' "${KEY_PASSWORD}" | tr -d '\r\n')"
+          CLEAN_ALIAS="$(printf '%s' "${KEY_ALIAS}" | tr -d '\r\n ')"
+          if ! keytool -list -keystore "${KEYSTORE_FILE}" -storepass "${CLEAN_STORE_PASS}" -alias "${CLEAN_ALIAS}" >/dev/null 2>&1; then
+            echo "::error::Keystore verification failed with keytool. Please verify ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, and KEY_ALIAS." >&2
+            rm -f "${KEYSTORE_FILE}"
+            exit 1
+          fi
+          ANDROID_KEYSTORE_PATH="${KEYSTORE_FILE}" \
+          KEYSTORE_PASSWORD="${CLEAN_STORE_PASS}" \
+          KEY_ALIAS="${CLEAN_ALIAS}" \
+          KEY_PASSWORD="${CLEAN_KEY_PASS}" \
+          ./gradlew assembleRelease --no-daemon --max-workers=2 --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
           rm -f "${KEYSTORE_FILE}"
 
       - name: Prepare release assets and SHA-256 checksums
