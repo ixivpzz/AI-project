@@ -60,12 +60,13 @@ private val BottomSpacer = 28.dp
 private const val FULL_WEIGHT = 1f
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onOpenObservers: () -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     SettingsScreenContent(
         uiState = uiState,
         onBack = onBack,
+        onOpenObservers = onOpenObservers,
         onProviderSelected = viewModel::selectProvider,
         onBaseUrlChange = viewModel::updateBaseUrl,
         onModelChange = viewModel::updateModel,
@@ -84,6 +85,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
 fun SettingsScreenContent(
     uiState: SettingsUiState,
     onBack: () -> Unit,
+    onOpenObservers: () -> Unit = {},
     onProviderSelected: (ApiProvider) -> Unit,
     onBaseUrlChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
@@ -144,6 +146,7 @@ fun SettingsScreenContent(
             onToggleKeyVisibility = onToggleKeyVisibility,
             onSaveConfig = onSaveConfig,
             onTestConnection = onTestConnection,
+            onOpenObservers = onOpenObservers,
             onRequestDeleteAll = onRequestDeleteAll
         )
     }
@@ -160,6 +163,7 @@ private fun SettingsBody(
     onToggleKeyVisibility: () -> Unit,
     onSaveConfig: () -> Unit,
     onTestConnection: () -> Unit,
+    onOpenObservers: () -> Unit,
     onRequestDeleteAll: () -> Unit
 ) {
     Column(
@@ -196,6 +200,7 @@ private fun SettingsBody(
             onTestConnection = onTestConnection
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        ObserverManagementEntryCard(onOpenObservers = onOpenObservers)
         LocalPrivacyNoticeCard()
         DangerZoneSection(
             isDeleting = uiState.isDeletingAll,
@@ -349,6 +354,39 @@ private fun SettingsActionButtons(
             modifier = Modifier.weight(FULL_WEIGHT)
         ) {
             Text(text = if (isSaving) "保存中…" else "保存配置")
+        }
+    }
+}
+
+@Composable
+private fun ObserverManagementEntryCard(onOpenObservers: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(CardRadius),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(CardPadding),
+            verticalArrangement = Arrangement.spacedBy(SmallSpacing)
+        ) {
+            Text(
+                text = "第二人称「观测者」管理",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "查看内置预设（守夜人、阿刺、编号 07），或创建自定义人设与可见范围。默认写作仍保持第一人称。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = onOpenObservers,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "管理观测者")
+            }
         }
     }
 }

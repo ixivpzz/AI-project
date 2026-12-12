@@ -27,6 +27,7 @@ import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
 import io.github.ixivpzz.aidiary.domain.usecase.BuildObserverPromptUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.BuildPromptUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.DiaryResponseParser
+import io.github.ixivpzz.aidiary.domain.usecase.EnsurePresetObserversUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.ExtractFactsUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.FilterFactsUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.GenerateDiaryUseCase
@@ -86,6 +87,10 @@ class AppContainer(applicationContext: Context) {
 
     val observerRepository: ObserverRepository by lazy {
         ObserverRepositoryImpl(database = database)
+    }
+
+    val ensurePresetObserversUseCase: EnsurePresetObserversUseCase by lazy {
+        EnsurePresetObserversUseCase(observerRepository = observerRepository)
     }
 
     val photoMetadataReader: PhotoMetadataReader by lazy {

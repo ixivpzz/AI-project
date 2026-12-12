@@ -22,6 +22,10 @@ import io.github.ixivpzz.aidiary.ui.detail.DetailScreen
 import io.github.ixivpzz.aidiary.ui.detail.DetailViewModel
 import io.github.ixivpzz.aidiary.ui.generate.GenerateScreen
 import io.github.ixivpzz.aidiary.ui.generate.GenerateViewModel
+import io.github.ixivpzz.aidiary.ui.observer.ObserverEditorScreen
+import io.github.ixivpzz.aidiary.ui.observer.ObserverEditorViewModel
+import io.github.ixivpzz.aidiary.ui.observer.ObserverListScreen
+import io.github.ixivpzz.aidiary.ui.observer.ObserverListViewModel
 import io.github.ixivpzz.aidiary.ui.settings.SettingsScreen
 import io.github.ixivpzz.aidiary.ui.settings.SettingsViewModel
 import io.github.ixivpzz.aidiary.ui.timeline.TimelineScreen
@@ -32,9 +36,14 @@ private const val NAV_FADE_DURATION_MS = 180
 object AiDiaryRoutes {
     const val TIMELINE = "timeline"
     const val ARG_DIARY_ID = "diaryId"
+    const val ARG_OBSERVER_ID = "observerId"
+    const val ARG_COPY_FROM_ID = "copyFromId"
     const val GENERATE_PATTERN = "generate?$ARG_DIARY_ID={$ARG_DIARY_ID}"
     const val DETAIL_PATTERN = "detail/{$ARG_DIARY_ID}"
     const val SETTINGS = "settings"
+    const val OBSERVERS = "observers"
+    const val OBSERVER_EDITOR_PATTERN =
+        "observer_editor?$ARG_OBSERVER_ID={$ARG_OBSERVER_ID}&$ARG_COPY_FROM_ID={$ARG_COPY_FROM_ID}"
 
     fun generate(diaryId: String? = null): String = if (diaryId.isNullOrBlank()) {
         "generate"
@@ -43,6 +52,14 @@ object AiDiaryRoutes {
     }
 
     fun detail(diaryId: String): String = "detail/${Uri.encode(diaryId)}"
+
+    fun observerEditor(observerId: String? = null, copyFromId: String? = null): String {
+        val params = buildList {
+            if (!observerId.isNullOrBlank()) add("$ARG_OBSERVER_ID=${Uri.encode(observerId)}")
+            if (!copyFromId.isNullOrBlank()) add("$ARG_COPY_FROM_ID=${Uri.encode(copyFromId)}")
+        }
+        return if (params.isEmpty()) "observer_editor" else "observer_editor?${params.joinToString("&")}"
+    }
 }
 
 @Composable
@@ -59,6 +76,8 @@ fun AppNavGraph(container: AppContainer, modifier: Modifier = Modifier) {
         generateDestination(navController, container)
         detailDestination(navController, container)
         settingsDestination(navController, container)
+        observerListDestination(navController, container)
+        observerEditorDestination(navController, container)
     }
 }
 
@@ -165,7 +184,67 @@ private fun NavGraphBuilder.settingsDestination(navController: NavHostController
         )
         SettingsScreen(
             viewModel = viewModel,
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            onOpenObservers = { navController.navigate(AiDiaryRoutes.OBSERVERS) }
+        )
+    }
+}
+
+private fun NavGraphBuilder.observerListDestination(navController: NavHostController, container: AppContainer) {
+    composable(route = AiDiaryRoutes.OBSERVERS) {
+        val viewModel: ObserverListViewModel = viewModel(
+            factory = remember(container) {
+                SimpleViewModelFactory {
+                    ObserverListViewModel(
+                        observerRepository = container.observerRepository,
+                        ensurePresetObserversUseCase = container.ensurePresetObserversUseCase
+                    )
+                }
+            }
+        )
+        ObserverListScreen(
+            viewModel = viewModel,
+            onBack = { navController.popBackStack() },
+            onCreateObserver = { navController.navigate(AiDiaryRoutes.observerEditor()) },
+            onEditObserver = { id -> navController.navigate(AiDiaryRoutes.observerEditor(observerId = id)) },
+            onDuplicateObserver = { id -> navController.navigate(AiDiaryRoutes.observerEditor(copyFromId = id)) }
+        )
+    }
+}
+
+private fun NavGraphBuilder.observerEditorDestination(navController: NavHostController, container: AppContainer) {
+    composable(
+        route = AiDiaryRoutes.OBSERVER_EDITOR_PATTERN,
+        arguments = listOf(
+            navArgument(AiDiaryRoutes.ARG_OBSERVER_ID) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+            navArgument(AiDiaryRoutes.ARG_COPY_FROM_ID) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }
+        )
+    ) { backStackEntry ->
+        val observerId = backStackEntry.arguments?.getString(AiDiaryRoutes.ARG_OBSERVER_ID)
+        val copyFromId = backStackEntry.arguments?.getString(AiDiaryRoutes.ARG_COPY_FROM_ID)
+        val viewModel: ObserverEditorViewModel = viewModel(
+            factory = remember(container, observerId, copyFromId) {
+                SimpleViewModelFactory {
+                    ObserverEditorViewModel(
+                        observerId = observerId,
+                        copyFromId = copyFromId,
+                        observerRepository = container.observerRepository
+                    )
+                }
+            }
+        )
+        ObserverEditorScreen(
+            viewModel = viewModel,
+            onBack = { navController.popBackStack() },
+            onSaved = { navController.popBackStack() }
         )
     }
 }
