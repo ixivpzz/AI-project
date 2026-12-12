@@ -9,6 +9,7 @@ import io.github.ixivpzz.aidiary.data.local.converter.toEntity
 import io.github.ixivpzz.aidiary.data.local.dao.ApiConfigDao
 import io.github.ixivpzz.aidiary.data.local.dao.DiaryDao
 import io.github.ixivpzz.aidiary.data.local.dao.JobDao
+import io.github.ixivpzz.aidiary.data.local.dao.ObserverDao
 import io.github.ixivpzz.aidiary.data.local.dao.SourceAssetDao
 import io.github.ixivpzz.aidiary.domain.model.ApiConfig
 import io.github.ixivpzz.aidiary.domain.model.ApiProvider
@@ -29,6 +30,7 @@ class SettingsRepositoryImpl(
     private val diaryDao: DiaryDao = database.diaryDao(),
     private val sourceAssetDao: SourceAssetDao = database.sourceAssetDao(),
     private val jobDao: JobDao = database.jobDao(),
+    private val observerDao: ObserverDao = database.observerDao(),
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -109,6 +111,7 @@ class SettingsRepositoryImpl(
             diaryDao.deleteAll()
             jobDao.deleteAll()
             apiConfigDao.deleteAll()
+            observerDao.deleteAll()
         }
         withContext(ioDispatcher) {
             keyStoreHelper.clearAllSecrets()

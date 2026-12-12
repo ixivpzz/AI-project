@@ -9,10 +9,12 @@ import io.github.ixivpzz.aidiary.core.log.SafeLog
 import io.github.ixivpzz.aidiary.data.local.dao.ApiConfigDao
 import io.github.ixivpzz.aidiary.data.local.dao.DiaryDao
 import io.github.ixivpzz.aidiary.data.local.dao.JobDao
+import io.github.ixivpzz.aidiary.data.local.dao.ObserverDao
 import io.github.ixivpzz.aidiary.data.local.dao.SourceAssetDao
 import io.github.ixivpzz.aidiary.data.local.entity.ApiConfigEntity
 import io.github.ixivpzz.aidiary.data.local.entity.DiaryEntryEntity
 import io.github.ixivpzz.aidiary.data.local.entity.JobEntity
+import io.github.ixivpzz.aidiary.data.local.entity.ObserverEntity
 import io.github.ixivpzz.aidiary.data.local.entity.SourceAssetEntity
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
@@ -21,9 +23,10 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         DiaryEntryEntity::class,
         SourceAssetEntity::class,
         ApiConfigEntity::class,
-        JobEntity::class
+        JobEntity::class,
+        ObserverEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +37,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun apiConfigDao(): ApiConfigDao
 
     abstract fun jobDao(): JobDao
+
+    abstract fun observerDao(): ObserverDao
 
     companion object {
         const val DATABASE_NAME = "aidiary_encrypted.db"
@@ -56,6 +61,7 @@ abstract class AppDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(factory)
+                .addMigrations(*DatabaseMigrations.ALL)
                 .addCallback(foreignKeyCallback())
                 .build()
         }

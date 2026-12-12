@@ -11,6 +11,7 @@ import io.github.ixivpzz.aidiary.data.remote.OpenAiCompatibleClient
 import io.github.ixivpzz.aidiary.data.repository.AssetRepositoryImpl
 import io.github.ixivpzz.aidiary.data.repository.DiaryRepositoryImpl
 import io.github.ixivpzz.aidiary.data.repository.JobRepositoryImpl
+import io.github.ixivpzz.aidiary.data.repository.ObserverRepositoryImpl
 import io.github.ixivpzz.aidiary.data.repository.SettingsRepositoryImpl
 import io.github.ixivpzz.aidiary.data.worker.WorkManagerScheduler
 import io.github.ixivpzz.aidiary.domain.repository.AssetRepository
@@ -19,6 +20,7 @@ import io.github.ixivpzz.aidiary.domain.repository.DiaryRepository
 import io.github.ixivpzz.aidiary.domain.repository.ImageEncoder
 import io.github.ixivpzz.aidiary.domain.repository.JobRepository
 import io.github.ixivpzz.aidiary.domain.repository.LlmClient
+import io.github.ixivpzz.aidiary.domain.repository.ObserverRepository
 import io.github.ixivpzz.aidiary.domain.repository.PhotoMetadataReader
 import io.github.ixivpzz.aidiary.domain.repository.PhotoOcrReader
 import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
@@ -74,6 +76,10 @@ class AppContainer(applicationContext: Context) {
 
     val jobRepository: JobRepository by lazy {
         JobRepositoryImpl(database = database)
+    }
+
+    val observerRepository: ObserverRepository by lazy {
+        ObserverRepositoryImpl(database = database)
     }
 
     val photoMetadataReader: PhotoMetadataReader by lazy {

@@ -4,6 +4,7 @@ import io.github.ixivpzz.aidiary.data.local.entity.ApiConfigEntity
 import io.github.ixivpzz.aidiary.data.local.entity.DiaryEntryEntity
 import io.github.ixivpzz.aidiary.data.local.entity.DiaryWithAssetsRelation
 import io.github.ixivpzz.aidiary.data.local.entity.JobEntity
+import io.github.ixivpzz.aidiary.data.local.entity.ObserverEntity
 import io.github.ixivpzz.aidiary.data.local.entity.SourceAssetEntity
 import io.github.ixivpzz.aidiary.domain.model.ApiConfig
 import io.github.ixivpzz.aidiary.domain.model.ApiProvider
@@ -15,6 +16,10 @@ import io.github.ixivpzz.aidiary.domain.model.DiaryStatus
 import io.github.ixivpzz.aidiary.domain.model.DiaryWithAssets
 import io.github.ixivpzz.aidiary.domain.model.JobStatus
 import io.github.ixivpzz.aidiary.domain.model.JobType
+import io.github.ixivpzz.aidiary.domain.model.KnowScopeCodec
+import io.github.ixivpzz.aidiary.domain.model.Observer
+import io.github.ixivpzz.aidiary.domain.model.ObserverRelationship
+import io.github.ixivpzz.aidiary.domain.model.Perspective
 import io.github.ixivpzz.aidiary.domain.model.SourceAsset
 
 fun DiaryEntryEntity.toDomain(): DiaryEntry = DiaryEntry(
@@ -28,7 +33,11 @@ fun DiaryEntryEntity.toDomain(): DiaryEntry = DiaryEntry(
     promptVersion = promptVersion,
     createdAt = createdAt,
     updatedAt = updatedAt,
-    deletedAt = deletedAt
+    deletedAt = deletedAt,
+    observerId = observerId,
+    perspective = Perspective.fromWire(perspective),
+    unknowns = unknowns,
+    sourceDiaryId = sourceDiaryId
 )
 
 fun DiaryEntry.toEntity(): DiaryEntryEntity = DiaryEntryEntity(
@@ -42,7 +51,11 @@ fun DiaryEntry.toEntity(): DiaryEntryEntity = DiaryEntryEntity(
     promptVersion = promptVersion,
     createdAt = createdAt,
     updatedAt = updatedAt,
-    deletedAt = deletedAt
+    deletedAt = deletedAt,
+    observerId = observerId,
+    perspective = perspective.wireValue,
+    unknowns = unknowns,
+    sourceDiaryId = sourceDiaryId
 )
 
 fun SourceAssetEntity.toDomain(): SourceAsset = SourceAsset(
@@ -119,4 +132,40 @@ fun BackgroundJob.toEntity(): JobEntity = JobEntity(
     attempts = attempts,
     lastError = lastError,
     createdAt = createdAt
+)
+
+fun ObserverEntity.toDomain(): Observer = Observer(
+    id = id,
+    name = name,
+    identity = identity,
+    relationship = ObserverRelationship.fromWire(relationship),
+    addressUserAs = addressUserAs.ifBlank { Observer.DEFAULT_ADDRESS_USER_AS },
+    selfReference = selfReference,
+    tone = tone,
+    focus = focus,
+    taboo = taboo,
+    knowScope = KnowScopeCodec.decode(knowScope),
+    sampleText = sampleText,
+    isPreset = isPreset != 0,
+    teasingDisabled = teasingDisabled != 0,
+    createdAt = createdAt,
+    deletedAt = deletedAt
+)
+
+fun Observer.toEntity(): ObserverEntity = ObserverEntity(
+    id = id,
+    name = name,
+    identity = identity,
+    relationship = relationship.wireValue,
+    addressUserAs = addressUserAs.ifBlank { Observer.DEFAULT_ADDRESS_USER_AS },
+    selfReference = selfReference?.trim()?.takeIf { it.isNotEmpty() },
+    tone = tone,
+    focus = focus?.trim()?.takeIf { it.isNotEmpty() },
+    taboo = taboo?.trim()?.takeIf { it.isNotEmpty() },
+    knowScope = KnowScopeCodec.encode(knowScope),
+    sampleText = sampleText?.trim()?.takeIf { it.isNotEmpty() },
+    isPreset = if (isPreset) 1 else 0,
+    teasingDisabled = if (teasingDisabled) 1 else 0,
+    createdAt = createdAt,
+    deletedAt = deletedAt
 )

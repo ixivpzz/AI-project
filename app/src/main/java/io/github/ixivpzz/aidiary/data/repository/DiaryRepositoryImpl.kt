@@ -39,9 +39,20 @@ class DiaryRepositoryImpl(
 
     override fun observeDiary(id: String): Flow<DiaryWithAssets?> = diaryDao.observeById(id).map { it?.toDomain() }
 
+    override fun observeDiariesByDate(localDate: String): Flow<List<DiaryWithAssets>> =
+        diaryDao.observeByDate(localDate).map { entries -> entries.map { it.toDomain() } }
+
+    override fun observeVersionGroup(diaryId: String, sourceDiaryId: String?): Flow<List<DiaryWithAssets>> =
+        diaryDao.observeVersionGroup(sourceDiaryId ?: diaryId).map { entries -> entries.map { it.toDomain() } }
+
     override suspend fun getDiary(id: String): DiaryWithAssets? = diaryDao.getById(id)?.toDomain()
 
     override suspend fun getDiaryByDate(localDate: String): DiaryWithAssets? = diaryDao.getByDate(localDate)?.toDomain()
+
+    override suspend fun getRecentDiaries(sinceLocalDate: String): List<DiaryWithAssets> =
+        diaryDao.getRecent(sinceLocalDate).map { it.toDomain() }
+
+    override suspend fun getAllDiaries(): List<DiaryWithAssets> = diaryDao.getAllActive().map { it.toDomain() }
 
     override suspend fun upsertDiary(entry: DiaryEntry) {
         diaryDao.upsert(entry.toEntity())

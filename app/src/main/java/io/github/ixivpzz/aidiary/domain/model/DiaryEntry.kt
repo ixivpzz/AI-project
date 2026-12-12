@@ -11,5 +11,9 @@ data class DiaryEntry(
     val promptVersion: Int,
     val createdAt: Long,
     val updatedAt: Long,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    val observerId: String? = null,
+    val perspective: Perspective = Perspective.FIRST,
+    val unknowns: String? = null,
+    val sourceDiaryId: String? = null
 )
