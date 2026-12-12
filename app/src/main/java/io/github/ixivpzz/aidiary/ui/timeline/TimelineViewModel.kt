@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import io.github.ixivpzz.aidiary.core.time.DateUtils
 import io.github.ixivpzz.aidiary.domain.model.DiaryWithAssets
 import io.github.ixivpzz.aidiary.domain.repository.DiaryRepository
+import io.github.ixivpzz.aidiary.domain.repository.ObserverRepository
 import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -18,7 +20,8 @@ data class TimelineDateSection(val localDate: String, val displayDateZh: String,
 data class TimelineUiState(
     val isLoading: Boolean = true,
     val sections: List<TimelineDateSection> = emptyList(),
-    val isApiConfigured: Boolean = false
+    val isApiConfigured: Boolean = false,
+    val observerNamesById: Map<String, String> = emptyMap()
 ) {
     val isEmpty: Boolean
         get() = !isLoading && sections.isEmpty()
@@ -26,7 +29,8 @@ data class TimelineUiState(
 
 class TimelineViewModel(
     private val diaryRepository: DiaryRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val observerRepository: ObserverRepository? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TimelineUiState())
     val uiState: StateFlow<TimelineUiState> = _uiState.asStateFlow()
@@ -39,15 +43,18 @@ class TimelineViewModel(
         val configuredFlow = settingsRepository.observeActiveConfig().map { config ->
             config != null && settingsRepository.hasApiKey(config.keyAlias)
         }
+        val observersFlow = observerRepository?.observeAll() ?: flowOf(emptyList())
         viewModelScope.launch {
             combine(
                 diaryRepository.observeTimeline(),
-                configuredFlow
-            ) { diaries, isConfigured ->
+                configuredFlow,
+                observersFlow
+            ) { diaries, isConfigured, observers ->
                 TimelineUiState(
                     isLoading = false,
                     sections = groupByDateDescending(diaries),
-                    isApiConfigured = isConfigured
+                    isApiConfigured = isConfigured,
+                    observerNamesById = observers.associate { it.id to it.name }
                 )
             }.collect { nextState ->
                 _uiState.value = nextState

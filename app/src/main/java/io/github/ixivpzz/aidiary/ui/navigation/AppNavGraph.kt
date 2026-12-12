@@ -88,7 +88,8 @@ private fun NavGraphBuilder.timelineDestination(navController: NavHostController
                 SimpleViewModelFactory {
                     TimelineViewModel(
                         diaryRepository = container.diaryRepository,
-                        settingsRepository = container.settingsRepository
+                        settingsRepository = container.settingsRepository,
+                        observerRepository = container.observerRepository
                     )
                 }
             }
@@ -188,7 +189,9 @@ private fun NavGraphBuilder.settingsDestination(navController: NavHostController
                 SimpleViewModelFactory {
                     SettingsViewModel(
                         settingsRepository = container.settingsRepository,
-                        llmClient = container.llmClient
+                        llmClient = container.llmClient,
+                        observerRepository = container.observerRepository,
+                        ensurePresetObserversUseCase = container.ensurePresetObserversUseCase
                     )
                 }
             }

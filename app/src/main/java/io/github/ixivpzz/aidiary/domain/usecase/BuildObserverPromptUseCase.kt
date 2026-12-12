@@ -139,6 +139,9 @@ class BuildObserverPromptUseCase(
         val sample = observer.sampleText?.trim().orEmpty()
         if (sample.isNotEmpty()) {
             appendLine(sample)
+            if (observer.teasingDisabled) {
+                appendLine("（已开启调侃限制：仅参考句式节奏，请保持克制温和，不要吐槽、挖苦或开玩笑。）")
+            }
         } else {
             appendLine("（暂无示例，请严格遵循上面的身份、语气与禁忌。）")
         }

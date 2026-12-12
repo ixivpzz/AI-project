@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ixivpzz.aidiary.domain.model.DiaryMood
 import io.github.ixivpzz.aidiary.domain.model.DiaryStatus
 import io.github.ixivpzz.aidiary.domain.model.DiaryWithAssets
+import io.github.ixivpzz.aidiary.domain.model.Perspective
 import io.github.ixivpzz.aidiary.domain.model.SourceAsset
 import io.github.ixivpzz.aidiary.ui.components.MoodChip
 import io.github.ixivpzz.aidiary.ui.components.PhotoThumbnail
@@ -184,6 +186,7 @@ private fun TimelineBody(
         else -> {
             TimelineDiaryList(
                 sections = uiState.sections,
+                observerNamesById = uiState.observerNamesById,
                 isApiConfigured = uiState.isApiConfigured,
                 onOpenDetail = onOpenDetail,
                 onResumeDraft = onResumeDraft,
@@ -256,6 +259,7 @@ private fun TimelineEmptyState(
 @Composable
 private fun TimelineDiaryList(
     sections: List<TimelineDateSection>,
+    observerNamesById: Map<String, String>,
     isApiConfigured: Boolean,
     onOpenDetail: (String) -> Unit,
     onResumeDraft: (String) -> Unit,
@@ -292,6 +296,7 @@ private fun TimelineDiaryList(
             ) { diary ->
                 TimelineDiaryCard(
                     diary = diary,
+                    observerName = diary.entry.observerId?.let { observerNamesById[it] },
                     onClick = { onOpenDetail(diary.entry.id) },
                     onResumeDraft = { onResumeDraft(diary.entry.id) }
                 )
@@ -327,10 +332,16 @@ private fun ApiSetupReminderCard(onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun TimelineDiaryCard(diary: DiaryWithAssets, onClick: () -> Unit, onResumeDraft: () -> Unit) {
+private fun TimelineDiaryCard(
+    diary: DiaryWithAssets,
+    observerName: String?,
+    onClick: () -> Unit,
+    onResumeDraft: () -> Unit
+) {
     val entry = diary.entry
     val displayTitle = entry.title?.takeIf { it.isNotBlank() } ?: "未命名日记"
     val bodyText = entry.bodyMd.trim()
+    val isObserverEntry = entry.perspective != Perspective.FIRST || entry.observerId != null
 
     Card(
         modifier = Modifier
@@ -349,6 +360,9 @@ private fun TimelineDiaryCard(diary: DiaryWithAssets, onClick: () -> Unit, onRes
                 status = entry.status,
                 mood = entry.mood
             )
+            if (isObserverEntry) {
+                ObserverTimelineBadge(observerName = observerName)
+            }
             Text(
                 text = bodyText.ifEmpty { "尚未生成正文，可点击查看或继续生成" },
                 style = MaterialTheme.typography.bodyMedium,
@@ -366,6 +380,33 @@ private fun TimelineDiaryCard(diary: DiaryWithAssets, onClick: () -> Unit, onRes
             if (entry.status == DiaryStatus.DRAFT) {
                 DiaryCardDraftFooter(onResumeDraft = onResumeDraft)
             }
+        }
+    }
+}
+
+@Composable
+private fun ObserverTimelineBadge(observerName: String?) {
+    val label = observerName?.takeIf { it.isNotBlank() }?.let { "由 $it 记录" } ?: "由观测者记录"
+    Surface(
+        shape = RoundedCornerShape(SmallSpacing),
+        color = MaterialTheme.colorScheme.secondaryContainer
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = ElementSpacing, vertical = SmallSpacing / 2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Visibility,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(ElementSpacing + SmallSpacing / 2)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
         }
     }
 }

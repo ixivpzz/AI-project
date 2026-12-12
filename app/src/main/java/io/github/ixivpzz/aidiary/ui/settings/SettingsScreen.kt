@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,7 +48,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ixivpzz.aidiary.domain.model.ApiProvider
+import io.github.ixivpzz.aidiary.domain.model.Observer
 import io.github.ixivpzz.aidiary.ui.components.ConfirmActionDialog
+import io.github.ixivpzz.aidiary.ui.observer.ObserverRelationshipChip
 
 private val ScreenHorizontalPadding = 20.dp
 private val SectionSpacing = 14.dp
@@ -74,6 +77,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onOpenObser
         onToggleKeyVisibility = viewModel::toggleApiKeyVisibility,
         onSaveConfig = viewModel::saveConfig,
         onTestConnection = viewModel::testConnection,
+        onToggleObserverTeasingDisabled = viewModel::setObserverTeasingDisabled,
         onRequestDeleteAll = viewModel::requestDeleteAllData,
         onDismissDeleteAll = viewModel::dismissDeleteAllData,
         onConfirmDeleteAll = viewModel::confirmDeleteAllData
@@ -93,6 +97,7 @@ fun SettingsScreenContent(
     onToggleKeyVisibility: () -> Unit,
     onSaveConfig: () -> Unit,
     onTestConnection: () -> Unit,
+    onToggleObserverTeasingDisabled: (String, Boolean) -> Unit = { _, _ -> },
     onRequestDeleteAll: () -> Unit,
     onDismissDeleteAll: () -> Unit,
     onConfirmDeleteAll: () -> Unit
@@ -147,6 +152,7 @@ fun SettingsScreenContent(
             onSaveConfig = onSaveConfig,
             onTestConnection = onTestConnection,
             onOpenObservers = onOpenObservers,
+            onToggleObserverTeasingDisabled = onToggleObserverTeasingDisabled,
             onRequestDeleteAll = onRequestDeleteAll
         )
     }
@@ -164,6 +170,7 @@ private fun SettingsBody(
     onSaveConfig: () -> Unit,
     onTestConnection: () -> Unit,
     onOpenObservers: () -> Unit,
+    onToggleObserverTeasingDisabled: (String, Boolean) -> Unit,
     onRequestDeleteAll: () -> Unit
 ) {
     Column(
@@ -201,6 +208,12 @@ private fun SettingsBody(
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         ObserverManagementEntryCard(onOpenObservers = onOpenObservers)
+        if (uiState.observers.isNotEmpty()) {
+            ObserverToneSafetyCard(
+                observers = uiState.observers,
+                onToggleTeasingDisabled = onToggleObserverTeasingDisabled
+            )
+        }
         LocalPrivacyNoticeCard()
         DangerZoneSection(
             isDeleting = uiState.isDeletingAll,
@@ -388,6 +401,81 @@ private fun ObserverManagementEntryCard(onOpenObservers: () -> Unit) {
                 Text(text = "管理观测者")
             }
         }
+    }
+}
+
+@Composable
+private fun ObserverToneSafetyCard(observers: List<Observer>, onToggleTeasingDisabled: (String, Boolean) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(CardRadius),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(CardPadding),
+            verticalArrangement = Arrangement.spacedBy(SmallSpacing)
+        ) {
+            Text(
+                text = "语气保护（永久关闭调侃）",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "开启后，对应观测者在生成日记时将自动改为克制、温和的表述，不再吐槽或调侃。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            observers.forEachIndexed { index, observer ->
+                if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+                ObserverTeasingToggleRow(
+                    observer = observer,
+                    onCheckedChange = { disabled -> onToggleTeasingDisabled(observer.id, disabled) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ObserverTeasingToggleRow(observer: Observer, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+    ) {
+        Column(
+            modifier = Modifier.weight(FULL_WEIGHT),
+            verticalArrangement = Arrangement.spacedBy(SmallSpacing / 2)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+            ) {
+                Text(
+                    text = observer.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                ObserverRelationshipChip(relationship = observer.relationship)
+            }
+            Text(
+                text = if (observer.teasingDisabled) {
+                    "已永久关闭调侃，改用克制温和语气"
+                } else {
+                    "保留原设定语气"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = observer.teasingDisabled,
+            onCheckedChange = onCheckedChange
+        )
     }
 }
 

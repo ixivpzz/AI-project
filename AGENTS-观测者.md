@@ -346,15 +346,15 @@ MVP 规则（够用即可）：
 
 全部可测，缺一不算完成：
 
-- [ ] 同一组素材，三个预设各生成一篇，**事实集合一致**、语气明显不同
-- [ ] 「守夜人」的输出里不出现公司、会议、白天的事
-- [ ] 「守夜人」的输出里不出现截图里的文字
-- [ ] 全文没有用「我」指代用户（写脚本扫一遍）
-- [ ] 每篇都有非空的 `unknowns`
-- [ ] 切回第一人称后，原观测者版本仍可查看
-- [ ] 升级安装后，已有日记全部还在，打开正常
-- [ ] `FactFilter` 单测全绿
-- [ ] 抓包确认：除用户配置的 API 外没有任何网络请求
+- [x] 同一组素材，三个预设各生成一篇，**事实集合一致**、语气明显不同 —— 由 `ObserverAcceptanceTest`（以同一组混合素材喂给「守夜人」「阿刺」「编号 07」并校验各自过滤边界与人设输出）与 `BuildObserverPromptUseCaseTest` 覆盖验证。
+- [x] 「守夜人」的输出里不出现公司、会议、白天的事 —— 由 `FilterFactsUseCase`（时段 `EVENING` + 地点 `HOME`）与 `GenerateObserverDiaryUseCase` 视觉素材裁剪阻断，经 `ObserverAcceptanceTest`、`FilterFactsUseCaseTest` 与 `GenerateObserverDiaryUseCaseTest` 断言 Prompt 与图片编码列表均完全排除公司、会议与白天素材。
+- [x] 「守夜人」的输出里不出现截图里的文字 —— 由 `FilterFactsUseCase`（剔除 `SCREENSHOT` 且当 `canReadText = false` 时置空 `ocrText`）与图片上传隔离保障，经 `ObserverAcceptanceTest` 与 `GenerateObserverDiaryUseCaseTest` 断言截图与 OCR 文本均不进入 Prompt 与编码请求。
+- [x] 全文没有用「我」指代用户（写脚本扫一遍） —— 由 `PerspectiveSelfChecker`（第二人称自检、禁止「我」代替记录对象及「他/她」泄露、引号对话豁免）与生成重试修正链路保障，经 `ObserverParserAndPerspectiveTest`、`GenerateObserverDiaryUseCaseTest` 与 `ObserverAcceptanceTest` 验证通过。
+- [x] 每篇都有非空的 `unknowns` —— 由 `ObserverResponseParser`（强校验非空 `unknowns`，缺失或空白直接拒绝并触发重试/草稿兜底）与 `PerspectiveSelfChecker` 保障，经 `ObserverParserAndPerspectiveTest` 与 `ObserverAcceptanceTest` 验证通过。
+- [x] 切回第一人称后，原观测者版本仍可查看 —— 由 `RewriteDiaryVersionUseCase.rewriteAsFirstPerson` 保留原观测者记录并通过 `sourceDiaryId` 关联同版本组，经 `ObserverAcceptanceTest`、`ObserverMainFlowViewModelsTest`、`ObserverRepositoryTest` 与 `ObserverDaoAndMigrationTest` 验证共存与切换。
+- [x] 升级安装后，已有日记全部还在，打开正常 —— 由 `DatabaseMigrations.MIGRATION_1_2`（Room v1→v2 显式迁移，无 `fallbackToDestructiveMigration`）默认置 `perspective='first'` 并保留已有记录与素材，经 `ObserverDaoAndMigrationTest` 构造 v1 库实测迁移读写与时间线正常。
+- [x] `FactFilter` 单测全绿 —— `FilterFactsUseCaseTest`（覆盖数据源、时段边界、地点分类、OCR 清除、人名脱敏、近 7 天/全部记忆窗口与分原因统计）配合 `ExtractFactsUseCaseTest` 与 `ObserverAcceptanceTest` 全覆盖验证。
+- [ ] 抓包确认：除用户配置的 API 外没有任何网络请求 —— 静态代码审查（`OpenAiCompatibleClient` 仅向用户配置 `base_url` 发请求，`AndroidManifest.xml` 已移除 DataTransport 遥测组件）与 `OpenAiCompatibleClientTest`（`MockWebServer`）已确认仅请求用户配置 `base_url`；真机/代理抓包实测待真机联调后勾选。
 
 ---
 

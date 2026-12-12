@@ -6,9 +6,13 @@ import io.github.ixivpzz.aidiary.core.log.SafeLog
 import io.github.ixivpzz.aidiary.domain.model.ApiConfig
 import io.github.ixivpzz.aidiary.domain.model.ApiProvider
 import io.github.ixivpzz.aidiary.domain.model.ErrorKind
+import io.github.ixivpzz.aidiary.domain.model.Observer
+import io.github.ixivpzz.aidiary.domain.model.ObserverRelationship
 import io.github.ixivpzz.aidiary.domain.repository.LlmClient
 import io.github.ixivpzz.aidiary.domain.repository.LlmResult
+import io.github.ixivpzz.aidiary.domain.repository.ObserverRepository
 import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
+import io.github.ixivpzz.aidiary.domain.usecase.EnsurePresetObserversUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,12 +31,17 @@ data class SettingsUiState(
     val isTestingConnection: Boolean = false,
     val isDeletingAll: Boolean = false,
     val showDeleteAllDialog: Boolean = false,
+    val observers: List<Observer> = emptyList(),
     val feedbackMessage: String? = null,
     val isFeedbackError: Boolean = false
 )
 
-class SettingsViewModel(private val settingsRepository: SettingsRepository, private val llmClient: LlmClient) :
-    ViewModel() {
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val llmClient: LlmClient,
+    private val observerRepository: ObserverRepository? = null,
+    private val ensurePresetObserversUseCase: EnsurePresetObserversUseCase? = null
+) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
@@ -40,12 +49,13 @@ class SettingsViewModel(private val settingsRepository: SettingsRepository, priv
 
     init {
         observeSavedConfig()
+        observeObservers()
     }
 
     fun selectProvider(provider: ApiProvider) {
         _uiState.update { state ->
-            val nextBaseUrl = resolveProviderBaseUrl(provider, state.baseUrl)
-            val nextModel = resolveProviderModel(provider, state.model)
+            val nextBaseUrl = resolveProviderField(provider, state.baseUrl) { it.defaultBaseUrl }
+            val nextModel = resolveProviderField(provider, state.model) { it.defaultModel }
             state.copy(
                 selectedProvider = provider,
                 baseUrl = nextBaseUrl,
@@ -147,6 +157,24 @@ class SettingsViewModel(private val settingsRepository: SettingsRepository, priv
                 feedbackMessage = "已清除全部本地数据",
                 isFeedbackError = false
             )
+        }
+    }
+
+    fun setObserverTeasingDisabled(observerId: String, disabled: Boolean) {
+        val repo = observerRepository ?: return
+        viewModelScope.launch {
+            repo.setTeasingDisabled(observerId, disabled)
+        }
+    }
+
+    private fun observeObservers() {
+        val repo = observerRepository ?: return
+        viewModelScope.launch {
+            ensurePresetObserversUseCase?.invoke()
+            repo.observeAll().collect { observers ->
+                val sorted = observers.sortedBy { it.relationship != ObserverRelationship.TEASE }
+                _uiState.update { it.copy(observers = sorted) }
+            }
         }
     }
 
@@ -258,23 +286,17 @@ class SettingsViewModel(private val settingsRepository: SettingsRepository, priv
         else -> null
     }
 
-    private fun resolveProviderBaseUrl(provider: ApiProvider, currentBaseUrl: String): String =
-        if (provider != ApiProvider.CUSTOM) {
-            provider.defaultBaseUrl
-        } else if (ApiProvider.entries.any { it != ApiProvider.CUSTOM && it.defaultBaseUrl == currentBaseUrl }) {
-            ""
-        } else {
-            currentBaseUrl
-        }
-
-    private fun resolveProviderModel(provider: ApiProvider, currentModel: String): String =
-        if (provider != ApiProvider.CUSTOM) {
-            provider.defaultModel
-        } else if (ApiProvider.entries.any { it != ApiProvider.CUSTOM && it.defaultModel == currentModel }) {
-            ""
-        } else {
-            currentModel
-        }
+    private fun resolveProviderField(
+        provider: ApiProvider,
+        currentValue: String,
+        selector: (ApiProvider) -> String
+    ): String = if (provider != ApiProvider.CUSTOM) {
+        selector(provider)
+    } else if (ApiProvider.entries.any { it != ApiProvider.CUSTOM && selector(it) == currentValue }) {
+        ""
+    } else {
+        currentValue
+    }
 
     private companion object {
         const val TAG = "SettingsViewModel"

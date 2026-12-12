@@ -460,12 +460,20 @@ class GenerateObserverDiaryUseCase(
         requestJsonObject = requestJsonObject
     )
 
-    private fun buildEmptyFactsMessage(observer: Observer, filtered: FilteredFactsResult): String =
+    private fun buildEmptyFactsMessage(observer: Observer, filtered: FilteredFactsResult): String {
         if (filtered.totalInputCount == 0) {
-            "还没有可用的照片或记录，请先选择照片后再让「${observer.name}」来写。"
-        } else {
-            "「${observer.name}」在它的可见范围内没看到今天的素材（已过滤 ${filtered.droppedCount} 条），可以换一位观测者或切回第一人称。"
+            return "还没有可用的照片或记录，请先选择照片后再让「${observer.name}」来写。"
         }
+        val reasonHint = when (filtered.dropCounts.maxByOrNull { it.value }?.key) {
+            FactDropReason.PLACE_OUT_OF_SCOPE -> "，地点不在可见范围内，可在上方标注今日场景"
+            FactDropReason.TIME_WINDOW_OUT_OF_SCOPE ->
+                "，TA 仅在「${observer.knowScope.timeWindow.displayNameZh}」出现"
+            FactDropReason.SOURCE_OUT_OF_SCOPE -> "，素材类型不在可见范围内"
+            FactDropReason.MEMORY_OUT_OF_SCOPE -> "，日期超出记忆范围"
+            null -> ""
+        }
+        return "「${observer.name}」在它的可见范围内没看到今天的素材（已过滤 ${filtered.droppedCount} 条$reasonHint），可以换一位观测者或切回第一人称。"
+    }
 
     private data class ResolvedCredentials(val config: ApiConfig, val apiKey: String)
 
