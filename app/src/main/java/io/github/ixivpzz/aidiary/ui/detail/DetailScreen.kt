@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ixivpzz.aidiary.core.time.DateUtils
 import io.github.ixivpzz.aidiary.domain.model.AssetKind
+import io.github.ixivpzz.aidiary.domain.model.DiaryEntry
 import io.github.ixivpzz.aidiary.domain.model.DiaryMood
 import io.github.ixivpzz.aidiary.domain.model.DiaryStatus
 import io.github.ixivpzz.aidiary.domain.model.DiaryWithAssets
@@ -108,6 +109,7 @@ fun DetailScreen(
         onSelectVersion = onSwitchDiary,
         onRewriteFirstPerson = viewModel::rewriteAsFirstPerson,
         onRewriteRecordMode = viewModel::rewriteAsRecordMode,
+        onRewriteWithObserver = viewModel::rewriteWithObserver,
         onDismissSensitiveDay = viewModel::dismissSensitiveDayBanner,
         onDismissRewriteError = viewModel::dismissRewriteError
     )
@@ -133,6 +135,7 @@ fun DetailScreenContent(
     onSelectVersion: (String) -> Unit = {},
     onRewriteFirstPerson: () -> Unit = {},
     onRewriteRecordMode: () -> Unit = {},
+    onRewriteWithObserver: (String) -> Unit = {},
     onDismissSensitiveDay: () -> Unit = {},
     onDismissRewriteError: () -> Unit = {}
 ) {
@@ -181,6 +184,7 @@ fun DetailScreenContent(
             onSelectVersion = onSelectVersion,
             onRewriteFirstPerson = onRewriteFirstPerson,
             onRewriteRecordMode = onRewriteRecordMode,
+            onRewriteWithObserver = onRewriteWithObserver,
             onDismissSensitiveDay = onDismissSensitiveDay,
             onDismissRewriteError = onDismissRewriteError
         )
@@ -254,6 +258,7 @@ private fun DetailBody(
     onSelectVersion: (String) -> Unit,
     onRewriteFirstPerson: () -> Unit,
     onRewriteRecordMode: () -> Unit,
+    onRewriteWithObserver: (String) -> Unit,
     onDismissSensitiveDay: () -> Unit,
     onDismissRewriteError: () -> Unit
 ) {
@@ -285,6 +290,7 @@ private fun DetailBody(
                 onSelectVersion = onSelectVersion,
                 onRewriteFirstPerson = onRewriteFirstPerson,
                 onRewriteRecordMode = onRewriteRecordMode,
+                onRewriteWithObserver = onRewriteWithObserver,
                 onDismissSensitiveDay = onDismissSensitiveDay,
                 onDismissRewriteError = onDismissRewriteError,
                 modifier = modifier
@@ -321,6 +327,7 @@ private fun DiaryReadContent(
     onSelectVersion: (String) -> Unit,
     onRewriteFirstPerson: () -> Unit,
     onRewriteRecordMode: () -> Unit,
+    onRewriteWithObserver: (String) -> Unit,
     onDismissSensitiveDay: () -> Unit,
     onDismissRewriteError: () -> Unit,
     modifier: Modifier = Modifier
@@ -341,11 +348,7 @@ private fun DiaryReadContent(
             onDismissSensitiveDay = onDismissSensitiveDay,
             onInspectPersona = onInspectPersona
         )
-        DetailMetaHeader(
-            localDate = entry.localDate,
-            status = entry.status,
-            mood = entry.mood
-        )
+        DetailMetaHeader(localDate = entry.localDate, status = entry.status, mood = entry.mood)
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
@@ -367,27 +370,16 @@ private fun DiaryReadContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        entry.unknowns?.takeIf { it.isNotBlank() }?.let { unknowns ->
-            DiaryUnknownsCard(unknowns = unknowns)
-        }
-        if (uiState.isObserverDiary) {
-            RewriteFirstPersonCard(
-                isRewriting = uiState.isRewriting,
-                errorMessage = uiState.rewriteErrorMessage,
-                onRewriteFirstPerson = onRewriteFirstPerson,
-                onDismissError = onDismissRewriteError
-            )
-        }
+        DiaryObserverFooterSections(
+            uiState = uiState,
+            entry = entry,
+            onRewriteFirstPerson = onRewriteFirstPerson,
+            onRewriteWithObserver = onRewriteWithObserver,
+            onDismissRewriteError = onDismissRewriteError
+        )
         if (entry.status == DiaryStatus.DRAFT) {
-            Button(
-                onClick = onResumeGenerate,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(IconSizeSmall)
-                )
+            Button(onClick = onResumeGenerate, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(IconSizeSmall))
                 Spacer(modifier = Modifier.width(SmallSpacing))
                 Text(text = "继续 AI 生成")
             }
@@ -398,6 +390,36 @@ private fun DiaryReadContent(
         }
         Spacer(modifier = Modifier.height(BottomSpacer))
     }
+}
+
+@Composable
+private fun DiaryObserverFooterSections(
+    uiState: DetailUiState,
+    entry: DiaryEntry,
+    onRewriteFirstPerson: () -> Unit,
+    onRewriteWithObserver: (String) -> Unit,
+    onDismissRewriteError: () -> Unit
+) {
+    entry.unknowns?.takeIf { it.isNotBlank() }?.let { unknowns ->
+        DiaryUnknownsCard(unknowns = unknowns)
+    }
+    if (uiState.isObserverDiary) {
+        RewriteFirstPersonCard(
+            isRewriting = uiState.isRewriting,
+            errorMessage = uiState.rewriteErrorMessage,
+            onRewriteFirstPerson = onRewriteFirstPerson,
+            onDismissError = onDismissRewriteError
+        )
+    }
+    ObserverRewriteOptionsCard(
+        observers = uiState.availableObservers,
+        currentObserverId = entry.observerId,
+        isRewriting = uiState.isRewriting,
+        errorMessage = uiState.rewriteErrorMessage,
+        showError = !uiState.isObserverDiary,
+        onRewriteWithObserver = onRewriteWithObserver,
+        onDismissError = onDismissRewriteError
+    )
 }
 
 @Composable

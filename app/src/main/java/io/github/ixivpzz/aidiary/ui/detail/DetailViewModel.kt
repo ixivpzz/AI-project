@@ -2,7 +2,6 @@ package io.github.ixivpzz.aidiary.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.ixivpzz.aidiary.domain.model.DiaryEntry
 import io.github.ixivpzz.aidiary.domain.model.DiaryMood
 import io.github.ixivpzz.aidiary.domain.model.DiaryStatus
 import io.github.ixivpzz.aidiary.domain.model.DiaryWithAssets
@@ -33,6 +32,7 @@ data class DetailUiState(
     val isLoading: Boolean = true,
     val diary: DiaryWithAssets? = null,
     val observer: Observer? = null,
+    val availableObservers: List<Observer> = emptyList(),
     val versionGroup: List<DiaryWithAssets> = emptyList(),
     val observerNamesById: Map<String, String> = emptyMap(),
     val showPersonaDialog: Boolean = false,
@@ -121,27 +121,23 @@ class DetailViewModel(
         when {
             currentEntry == null || state.isSaving -> Unit
             trimmedBody.isEmpty() -> _uiState.update { it.copy(errorMessage = "日记正文不能为空") }
-            else -> persistEditedDiary(currentEntry, state, trimmedBody)
-        }
-    }
-
-    private fun persistEditedDiary(currentEntry: DiaryEntry, state: DetailUiState, trimmedBody: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, errorMessage = null) }
-            val updatedEntry = currentEntry.copy(
-                title = state.editTitle.trim().ifEmpty { null },
-                bodyMd = trimmedBody,
-                mood = state.editMood,
-                status = DiaryStatus.EDITED,
-                updatedAt = clockMillis()
-            )
-            diaryRepository.upsertDiary(updatedEntry)
-            _uiState.update { latest ->
-                latest.copy(
-                    isSaving = false,
-                    isEditing = false,
-                    diary = latest.diary?.copy(entry = updatedEntry)
+            else -> viewModelScope.launch {
+                _uiState.update { it.copy(isSaving = true, errorMessage = null) }
+                val updatedEntry = currentEntry.copy(
+                    title = state.editTitle.trim().ifEmpty { null },
+                    bodyMd = trimmedBody,
+                    mood = state.editMood,
+                    status = DiaryStatus.EDITED,
+                    updatedAt = clockMillis()
                 )
+                diaryRepository.upsertDiary(updatedEntry)
+                _uiState.update { latest ->
+                    latest.copy(
+                        isSaving = false,
+                        isEditing = false,
+                        diary = latest.diary?.copy(entry = updatedEntry)
+                    )
+                }
             }
         }
     }
@@ -193,6 +189,12 @@ class DetailViewModel(
         }
     }
 
+    fun rewriteWithObserver(observerId: String) {
+        performRewrite(dismissSensitiveBanner = false) { rewriter, diary ->
+            rewriter.rewriteWithObserverId(diary, observerId)
+        }
+    }
+
     private fun performRewrite(
         dismissSensitiveBanner: Boolean,
         action: suspend (RewriteDiaryVersionUseCase, DiaryWithAssets) -> RewriteDiaryOutcome
@@ -233,6 +235,7 @@ class DetailViewModel(
                     }
                     state.copy(
                         observer = resolvedObserver,
+                        availableObservers = observers,
                         observerNamesById = namesById
                     )
                 }

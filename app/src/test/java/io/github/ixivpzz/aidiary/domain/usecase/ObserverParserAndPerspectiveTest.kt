@@ -261,6 +261,19 @@ class ObserverParserAndPerspectiveTest {
         assertTrue(unit07Quoted.passed)
     }
 
+    @Test
+    fun `checker allows observer self narration with time words without false positive`() {
+        val watchman = createObserver(selfReference = "我")
+        val naturalWatchmanBody = "我今天在门卫室灯下看见你回来，我傍晚值班的时候还注意到你换了伞。我刚刚没问。"
+        val result = checker.check(
+            bodyMd = naturalWatchmanBody,
+            unknowns = "没看见你白天去了哪里。",
+            observer = watchman,
+            perspective = Perspective.SECOND
+        )
+        assertTrue("Unexpected violations: ${result.violations}", result.passed)
+    }
+
     private fun createObserver(
         id: String = "obs-watchman",
         name: String = "守夜人",

@@ -99,7 +99,8 @@ private fun NavGraphBuilder.timelineDestination(navController: NavHostController
             onWriteToday = { navController.navigate(AiDiaryRoutes.generate()) },
             onResumeDraft = { diaryId -> navController.navigate(AiDiaryRoutes.generate(diaryId)) },
             onOpenDetail = { diaryId -> navController.navigate(AiDiaryRoutes.detail(diaryId)) },
-            onOpenSettings = { navController.navigate(AiDiaryRoutes.SETTINGS) }
+            onOpenSettings = { navController.navigate(AiDiaryRoutes.SETTINGS) },
+            onOpenObservers = { navController.navigate(AiDiaryRoutes.OBSERVERS) }
         )
     }
 }

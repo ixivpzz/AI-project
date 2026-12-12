@@ -54,6 +54,8 @@ sealed interface GenerateEvent {
     data class NavigateToDetail(val diaryId: String) : GenerateEvent
 }
 
+data class ObserverScopePreview(val visibleCount: Int, val droppedCount: Int, val hintMessage: String?)
+
 data class GenerateUiState(
     val selectedDate: String,
     val groupedPhotos: Map<String, List<ScannedPhoto>> = emptyMap(),

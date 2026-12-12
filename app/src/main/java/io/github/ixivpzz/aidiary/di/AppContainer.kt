@@ -165,7 +165,8 @@ class AppContainer(applicationContext: Context) {
             filterFactsUseCase = filterFactsUseCase,
             buildObserverPromptUseCase = buildObserverPromptUseCase,
             observerResponseParser = observerResponseParser,
-            perspectiveSelfChecker = perspectiveSelfChecker
+            perspectiveSelfChecker = perspectiveSelfChecker,
+            photoOcrReader = photoOcrReader
         )
     }
 

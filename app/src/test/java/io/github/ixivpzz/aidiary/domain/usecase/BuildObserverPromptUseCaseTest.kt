@@ -231,6 +231,35 @@ class BuildObserverPromptUseCaseTest {
         assertTrue(bundle.userPrompt.contains("再次提醒：严格输出单个合法 JSON 对象"))
     }
 
+    @Test
+    fun `voice directives user prompt persona lock attached images and temperature differ per observer`() {
+        val watchmanBundle = useCase.build(
+            observer = watchmanObserver(),
+            filteredFacts = emptyList(),
+            targetLocalDate = TARGET_DATE,
+            attachedImageCount = 2
+        )
+        assertTrue(watchmanBundle.systemPrompt.contains("风格执行："))
+        assertTrue(watchmanBundle.systemPrompt.contains("克制短句"))
+        assertTrue(watchmanBundle.systemPrompt.contains("附带了 2 张已按你可见范围筛选的照片"))
+        assertTrue(watchmanBundle.systemPrompt.contains("不要读取或转述画面中的文字"))
+        assertTrue(watchmanBundle.userPrompt.contains("人设锁定："))
+        assertTrue(watchmanBundle.userPrompt.contains("平静、短句、偶尔温柔"))
+        assertTrue(watchmanBundle.userPrompt.contains("附带 2 张"))
+
+        val aciBundle = useCase.build(
+            observer = aciObserver(teasingDisabled = false),
+            filteredFacts = emptyList(),
+            targetLocalDate = TARGET_DATE,
+            attachedImageCount = 1
+        )
+        assertTrue(aciBundle.systemPrompt.contains("毒舌直球"))
+        assertTrue(aciBundle.systemPrompt.contains("画面中真实可见的场景、物品、动作与清晰文字"))
+        assertEquals(TEMP_TEASE, BuildObserverPromptUseCase.resolveTemperature(aciObserver(false)), TEMP_DELTA)
+        assertEquals(TEMP_DEFAULT, BuildObserverPromptUseCase.resolveTemperature(aciObserver(true)), TEMP_DELTA)
+        assertEquals(TEMP_RECORD, BuildObserverPromptUseCase.resolveTemperature(unit07Observer(null)), TEMP_DELTA)
+    }
+
     private fun epochAt(daysAgo: Long = 0L, hour: Int, minute: Int): Long = targetDate
         .minusDays(daysAgo)
         .atTime(LocalTime.of(hour, minute))
@@ -318,5 +347,9 @@ class BuildObserverPromptUseCaseTest {
         const val SEVEN_DAYS_AGO = 7L
         const val LONG_OCR_REPEAT = 120
         const val EXPECTED_FORMATTED_FACT_COUNT = 3
+        const val TEMP_RECORD = 0.45
+        const val TEMP_DEFAULT = 0.85
+        const val TEMP_TEASE = 0.9
+        const val TEMP_DELTA = 0.001
     }
 }

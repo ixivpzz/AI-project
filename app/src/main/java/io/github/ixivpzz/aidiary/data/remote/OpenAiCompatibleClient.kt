@@ -9,6 +9,7 @@ import io.github.ixivpzz.aidiary.data.remote.dto.OpenAiErrorEnvelope
 import io.github.ixivpzz.aidiary.data.remote.dto.ResponseFormatDto
 import io.github.ixivpzz.aidiary.domain.model.AppError
 import io.github.ixivpzz.aidiary.domain.model.ErrorKind
+import io.github.ixivpzz.aidiary.domain.repository.CompressedImagePayload
 import io.github.ixivpzz.aidiary.domain.repository.LlmClient
 import io.github.ixivpzz.aidiary.domain.repository.LlmCompletionRequest
 import io.github.ixivpzz.aidiary.domain.repository.LlmResult
@@ -80,19 +81,24 @@ class OpenAiCompatibleClient(
             return LlmResult.Failure(AppError(ErrorKind.NOT_CONFIGURED))
         }
 
-        val retryState = RetryState(useJsonObject = request.requestJsonObject)
+        val retryState = RetryState(
+            useJsonObject = request.requestJsonObject,
+            includeImages = request.images.isNotEmpty()
+        )
         var finalResult: LlmResult<String>? = null
 
         while (finalResult == null) {
+            val effectiveImages = if (retryState.includeImages) request.images else emptyList()
             val payloadJson = encodeRequestPayload(
                 request = request,
                 model = trimmedModel,
+                images = effectiveImages,
                 useJsonObject = retryState.useJsonObject,
                 omitTemperature = omitTemperature
             )
             SafeLog.d(
                 TAG,
-                "Dispatching LLM request images=${request.images.size} jsonMode=${retryState.useJsonObject}"
+                "Dispatching LLM request images=${effectiveImages.size} jsonMode=${retryState.useJsonObject}"
             )
             when (val httpOutcome = performPost(normalizedUrl, trimmedKey, payloadJson)) {
                 is HttpOutcome.NetworkFailure -> {
@@ -130,6 +136,7 @@ class OpenAiCompatibleClient(
     private fun encodeRequestPayload(
         request: LlmCompletionRequest,
         model: String,
+        images: List<CompressedImagePayload>,
         useJsonObject: Boolean,
         omitTemperature: Boolean
     ): String {
@@ -137,12 +144,12 @@ class OpenAiCompatibleClient(
             if (request.systemPrompt.isNotBlank()) {
                 add(ChatMessage.text(ROLE_SYSTEM, request.systemPrompt))
             }
-            if (request.images.isEmpty()) {
+            if (images.isEmpty()) {
                 add(ChatMessage.text(ROLE_USER, request.userPrompt))
             } else {
                 val parts = buildList {
                     add(ContentPart.text(request.userPrompt))
-                    request.images.forEach { image ->
+                    images.forEach { image ->
                         add(ContentPart.jpegBase64(image.base64Jpeg))
                     }
                 }
@@ -247,6 +254,12 @@ class OpenAiCompatibleClient(
                 supportsJsonFormat = retryState.supportsJsonFormat,
                 onIncrement = { retryState.rateLimitRetries += 1 }
             )
+            isMultimodalFallbackEligible(code, retryState, errorSummary) -> {
+                retryState.includeImages = false
+                retryState.multimodalFallbackDone = true
+                SafeLog.i(TAG, "Provider rejected multimodal image_url, falling back to text-only prompt")
+                ResponseDecision.RetryAfter(delayMs = 0L)
+            }
             isJsonFormatFallbackEligible(code, retryState, errorSummary) -> {
                 retryState.useJsonObject = false
                 retryState.jsonFallbackDone = true
@@ -333,6 +346,14 @@ class OpenAiCompatibleClient(
         }
     }
 
+    private fun isMultimodalFallbackEligible(code: Int, retryState: RetryState, errorSummary: String): Boolean {
+        val isRejectStatus = code == HTTP_BAD_REQUEST || code == HTTP_UNPROCESSABLE_ENTITY
+        val canAttemptFallback = retryState.includeImages && !retryState.multimodalFallbackDone
+        return isRejectStatus &&
+            canAttemptFallback &&
+            containsAnyKeyword(errorSummary, multimodalRejectKeywords)
+    }
+
     private fun isJsonFormatFallbackEligible(code: Int, retryState: RetryState, errorSummary: String): Boolean {
         val isFormatRejectStatus = code == HTTP_BAD_REQUEST || code == HTTP_UNPROCESSABLE_ENTITY
         val canAttemptFallback = retryState.useJsonObject && !retryState.jsonFallbackDone
@@ -343,7 +364,9 @@ class OpenAiCompatibleClient(
 
     private class RetryState(
         var useJsonObject: Boolean,
+        var includeImages: Boolean = false,
         var jsonFallbackDone: Boolean = false,
+        var multimodalFallbackDone: Boolean = false,
         var supportsJsonFormat: Boolean = true,
         var rateLimitRetries: Int = 0,
         var serverRetries: Int = 0
@@ -412,6 +435,15 @@ class OpenAiCompatibleClient(
             "response_format",
             "json_object",
             "json mode"
+        )
+        private val multimodalRejectKeywords = listOf(
+            "image_url",
+            "multimodal",
+            "vision",
+            "unknown variant",
+            "expected a string",
+            "does not support image",
+            "invalid content type"
         )
 
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()

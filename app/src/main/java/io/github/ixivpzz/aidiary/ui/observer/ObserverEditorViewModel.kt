@@ -55,7 +55,7 @@ data class ObserverEditorUiState(
 )
 
 private fun defaultEditorKnowScope(): KnowScope = KnowScope(
-    sources = setOf(FactSource.PHOTO),
+    sources = setOf(FactSource.PHOTO, FactSource.NOTE),
     timeWindow = TimeWindow.ALL,
     places = setOf(PlaceScope.ALL),
     canReadText = false,

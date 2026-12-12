@@ -14,6 +14,7 @@ import io.github.ixivpzz.aidiary.domain.model.PresetObservers
 import io.github.ixivpzz.aidiary.domain.model.SourceAsset
 import io.github.ixivpzz.aidiary.domain.repository.LlmResult
 import io.github.ixivpzz.aidiary.domain.repository.ObserverRepository
+import io.github.ixivpzz.aidiary.domain.repository.PhotoOcrReader
 import io.github.ixivpzz.aidiary.domain.repository.RawPhotoMetadata
 import io.github.ixivpzz.aidiary.domain.usecase.BuildObserverPromptUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.BuildPromptUseCase
@@ -330,6 +331,47 @@ class ObserverMainFlowViewModelsTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `detailViewModel rewriteWithObserver from first person creates linked observer version and inline ocr runs`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val firstPersonDiary = observerDiary(
+                id = FIRST_SIBLING_ID,
+                observerId = null,
+                perspective = Perspective.FIRST
+            )
+            val ocrCalls = mutableListOf<String>()
+            val ocrReader = object : PhotoOcrReader {
+                override suspend fun extractText(uri: String): String {
+                    ocrCalls += uri
+                    return "购物小票：关东煮 18 元"
+                }
+            }
+            val harness = TestHarness(
+                initialDiaries = listOf(firstPersonDiary),
+                initialObservers = PresetObservers.all,
+                responses = listOf(LlmResult.Success(watchmanJson)),
+                photoOcrReader = ocrReader
+            )
+            val viewModel = harness.createDetailViewModel(FIRST_SIBLING_ID)
+            val events = mutableListOf<DetailEvent>()
+            val collectJob = backgroundScope.launch { viewModel.events.collect { events += it } }
+            advanceUntilIdle()
+
+            assertEquals(PRESET_COUNT, viewModel.uiState.value.availableObservers.size)
+            viewModel.rewriteWithObserver(PresetObservers.ID_A_CI)
+            advanceUntilIdle()
+
+            val switchEvent = events.single() as DetailEvent.SwitchDiary
+            val aciDiary = checkNotNull(harness.diaryRepo.getDiary(switchEvent.diaryId))
+            assertEquals(PresetObservers.ID_A_CI, aciDiary.entry.observerId)
+            assertEquals(Perspective.SECOND, aciDiary.entry.perspective)
+            assertEquals(FIRST_SIBLING_ID, aciDiary.entry.sourceDiaryId)
+            assertEquals(listOf(EVENING_URI), ocrCalls)
+            assertTrue(harness.llmClient.calls.single().systemPrompt.contains("购物小票：关东煮 18 元"))
+            assertNotNull(harness.diaryRepo.getDiary(FIRST_SIBLING_ID))
+            collectJob.cancel()
+        }
+
     private fun observerDiary(
         id: String,
         observerId: String?,
@@ -369,7 +411,8 @@ class ObserverMainFlowViewModelsTest {
         initialObservers: List<Observer> = emptyList(),
         metadataByUri: Map<String, RawPhotoMetadata> = emptyMap(),
         responses: List<LlmResult<String>> = emptyList(),
-        shanghaiZone: ZoneId = ZoneId.of("Asia/Shanghai")
+        shanghaiZone: ZoneId = ZoneId.of("Asia/Shanghai"),
+        photoOcrReader: PhotoOcrReader? = null
     ) {
         val diaryRepo = FakeDiaryRepository(initialDiaries)
         val observerRepo = FakeObserverRepository(initialObservers)
@@ -429,6 +472,7 @@ class ObserverMainFlowViewModelsTest {
             buildObserverPromptUseCase = BuildObserverPromptUseCase(zoneIdProvider = { shanghaiZone }),
             observerResponseParser = ObserverResponseParser(),
             perspectiveSelfChecker = PerspectiveSelfChecker(),
+            photoOcrReader = photoOcrReader,
             clockMillis = nextClock,
             idGenerator = nextDiaryId
         )

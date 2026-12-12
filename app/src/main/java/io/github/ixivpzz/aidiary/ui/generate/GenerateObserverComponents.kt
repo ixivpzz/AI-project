@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ixivpzz.aidiary.domain.model.Observer
 import io.github.ixivpzz.aidiary.domain.model.PlaceScope
+import io.github.ixivpzz.aidiary.domain.model.PresetObservers
 import io.github.ixivpzz.aidiary.ui.observer.ObserverRelationshipChip
 import io.github.ixivpzz.aidiary.ui.observer.formatKnowScopeSummaryZh
 
@@ -62,66 +63,132 @@ private val CoarsePlaceOptions: List<PlaceScope?> = listOf(
 
 @Composable
 fun ObserverSelectorChipBar(
+    observers: List<Observer>,
     selectedObserver: Observer?,
+    scopePreview: ObserverScopePreview?,
     enabled: Boolean,
-    onClick: () -> Unit,
+    onSelectObserver: (String?) -> Unit,
+    onInspectPersona: (Observer) -> Unit,
+    onManageObservers: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val leadingIcon = if (selectedObserver == null) {
-        Icons.Outlined.PersonOutline
-    } else {
-        Icons.Outlined.Visibility
-    }
-    val titleText = if (selectedObserver == null) {
-        "写作视角：我自己（第一人称）"
-    } else {
-        "观测者：${selectedObserver.name}（第二人称）"
-    }
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(CardCornerRadius),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outline),
-        modifier = modifier.fillMaxWidth()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(SmallSpacing)
     ) {
         Row(
-            modifier = Modifier.padding(CardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(IconSize)
+            Text(
+                text = "写作视角（点选切换）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
             )
-            Column(
-                modifier = Modifier.weight(FULL_WEIGHT),
-                verticalArrangement = Arrangement.spacedBy(TightSpacing)
+            TextButton(onClick = onManageObservers, enabled = enabled) {
+                Text(text = "管理 / 新建")
+            }
+        }
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            item(key = "first_person") {
+                FilterChip(
+                    selected = selectedObserver == null,
+                    enabled = enabled,
+                    onClick = { onSelectObserver(null) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.PersonOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(IconSize)
+                        )
+                    },
+                    label = { Text(text = "我自己（默认）") }
+                )
+            }
+            items(items = observers, key = { it.id }) { observer ->
+                val isSelected = selectedObserver?.id == observer.id
+                FilterChip(
+                    selected = isSelected,
+                    enabled = enabled,
+                    onClick = { onSelectObserver(observer.id) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(IconSize)
+                        )
+                    },
+                    label = { Text(text = observer.name) }
+                )
+            }
+        }
+        if (selectedObserver != null) {
+            ActiveObserverSummaryCard(
+                observer = selectedObserver,
+                scopePreview = scopePreview,
+                onInspectPersona = { onInspectPersona(selectedObserver) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveObserverSummaryCard(
+    observer: Observer,
+    scopePreview: ObserverScopePreview?,
+    onInspectPersona: () -> Unit
+) {
+    Surface(
+        onClick = onInspectPersona,
+        shape = RoundedCornerShape(CardCornerRadius),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(CardPadding),
+            verticalArrangement = Arrangement.spacedBy(TightSpacing)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
             ) {
                 Text(
-                    text = titleText,
+                    text = "将由「${observer.name}」以第二人称写给你",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.weight(FULL_WEIGHT)
                 )
-                if (selectedObserver != null) {
-                    Text(
-                        text = formatKnowScopeSummaryZh(selectedObserver.knowScope),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                ObserverRelationshipChip(relationship = observer.relationship)
             }
             Text(
-                text = "切换",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (enabled) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                text = "语气：${observer.tone} · ${observer.identity}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = IDENTITY_MAX_LINES,
+                overflow = TextOverflow.Ellipsis
             )
+            Text(
+                text = "可见范围：${formatKnowScopeSummaryZh(observer.knowScope)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            scopePreview?.hintMessage?.let { hint ->
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (scopePreview.visibleCount > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                )
+            }
         }
     }
 }
@@ -327,10 +394,22 @@ fun CoarsePlaceSelectorRow(
 fun EmptyFactsGuidanceCard(
     observerName: String,
     message: String,
+    selectedObserverId: String?,
+    onQuickSwitchObserver: (String) -> Unit,
     onSwitchObserver: () -> Unit,
     onUseFirstPerson: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val recommendedId = if (selectedObserverId == PresetObservers.ID_A_CI) {
+        PresetObservers.ID_UNIT_07
+    } else {
+        PresetObservers.ID_A_CI
+    }
+    val recommendedLabel = if (recommendedId == PresetObservers.ID_A_CI) {
+        "换「阿刺」来写"
+    } else {
+        "换「编号 07」来写"
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(CardCornerRadius),
@@ -366,18 +445,24 @@ fun EmptyFactsGuidanceCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(SectionSpacing)
             ) {
+                Button(
+                    onClick = { onQuickSwitchObserver(recommendedId) },
+                    modifier = Modifier.weight(FULL_WEIGHT)
+                ) {
+                    Text(text = recommendedLabel)
+                }
                 OutlinedButton(
                     onClick = onSwitchObserver,
                     modifier = Modifier.weight(FULL_WEIGHT)
                 ) {
-                    Text(text = "换一位观测者")
+                    Text(text = "选其他观测者")
                 }
-                Button(
-                    onClick = onUseFirstPerson,
-                    modifier = Modifier.weight(FULL_WEIGHT)
-                ) {
-                    Text(text = "改用第一人称")
-                }
+            }
+            TextButton(
+                onClick = onUseFirstPerson,
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(text = "改用第一人称")
             }
         }
     }

@@ -22,9 +22,11 @@ import io.github.ixivpzz.aidiary.domain.repository.ImageEncoder
 import io.github.ixivpzz.aidiary.domain.repository.LlmClient
 import io.github.ixivpzz.aidiary.domain.repository.LlmCompletionRequest
 import io.github.ixivpzz.aidiary.domain.repository.LlmResult
+import io.github.ixivpzz.aidiary.domain.repository.PhotoOcrReader
 import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
 import java.time.LocalDate
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * Pure Kotlin orchestrator for Observer-mode diary generation.
@@ -43,6 +45,7 @@ class GenerateObserverDiaryUseCase(
     private val buildObserverPromptUseCase: BuildObserverPromptUseCase = BuildObserverPromptUseCase(),
     private val observerResponseParser: ObserverResponseParser = ObserverResponseParser(),
     private val perspectiveSelfChecker: PerspectiveSelfChecker = PerspectiveSelfChecker(),
+    private val photoOcrReader: PhotoOcrReader? = null,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     private val idGenerator: () -> String = { UUID.randomUUID().toString() }
 ) {
@@ -89,10 +92,15 @@ class GenerateObserverDiaryUseCase(
         sourceDiaryId: String?,
         explicitFacts: List<Fact>?
     ): ObserverGenerationOutcome {
+        val preparedAssets = if (explicitFacts == null && observer.knowScope.canReadText) {
+            enrichOcrIfAllowed(assets)
+        } else {
+            assets
+        }
         val candidateFacts = explicitFacts ?: buildCandidateFacts(
             observer = observer,
             localDate = localDate,
-            assets = assets,
+            assets = preparedAssets,
             userHint = userHint,
             defaultPlace = defaultPlace
         )
@@ -111,7 +119,7 @@ class GenerateObserverDiaryUseCase(
 
         val diaryId = existingDiaryId?.takeIf { it.isNotBlank() } ?: idGenerator()
         val existingEntry = existingDiaryId?.let { diaryRepository.getDiary(it)?.entry }
-        val normalizedAssets = assets.map { it.copy(diaryId = diaryId) }
+        val normalizedAssets = preparedAssets.map { it.copy(diaryId = diaryId) }
         val draftEntry = persistDraftBeforeRequest(
             diaryId = diaryId,
             localDate = localDate,
@@ -122,23 +130,45 @@ class GenerateObserverDiaryUseCase(
             sourceDiaryId = sourceDiaryId,
             normalizedAssets = normalizedAssets
         )
+        return dispatchObserverGeneration(
+            credentials = credentials,
+            observer = observer,
+            perspective = perspective,
+            filteredFacts = filtered.facts,
+            localDate = localDate,
+            draftEntry = draftEntry,
+            normalizedAssets = normalizedAssets
+        )
+    }
 
-        val scopedAssets = scopeVisualAssetsToFilteredFacts(normalizedAssets, filtered.facts)
+    @Suppress("LongParameterList")
+    private suspend fun dispatchObserverGeneration(
+        credentials: ResolvedCredentials,
+        observer: Observer,
+        perspective: Perspective,
+        filteredFacts: List<Fact>,
+        localDate: String,
+        draftEntry: DiaryEntry,
+        normalizedAssets: List<SourceAsset>
+    ): ObserverGenerationOutcome {
+        val scopedAssets = scopeVisualAssetsToFilteredFacts(normalizedAssets, filteredFacts)
         val initialImages = encodeVisualAssets(scopedAssets, compressed = false)
+        val temperature = BuildObserverPromptUseCase.resolveTemperature(observer)
         val initialPrompt = buildObserverPromptUseCase.build(
             observer = observer,
-            filteredFacts = filtered.facts,
+            filteredFacts = filteredFacts,
             targetLocalDate = localDate,
-            perspective = perspective
+            perspective = perspective,
+            attachedImageCount = initialImages.size
         )
         val firstResponse = executeWithPayloadRetry(
             credentials = credentials,
             prompt = initialPrompt,
             scopedAssets = scopedAssets,
             initialImages = initialImages,
+            temperature = temperature,
             requestJsonObject = true
         )
-
         return when (firstResponse) {
             is LlmResult.Failure -> ObserverGenerationOutcome.Failure(
                 error = firstResponse.error,
@@ -149,13 +179,33 @@ class GenerateObserverDiaryUseCase(
                 credentials = credentials,
                 observer = observer,
                 perspective = perspective,
-                filteredFacts = filtered.facts,
+                filteredFacts = filteredFacts,
                 localDate = localDate,
                 scopedAssets = scopedAssets,
                 initialImages = initialImages,
+                temperature = temperature,
                 draftEntry = draftEntry,
                 normalizedAssets = normalizedAssets
             )
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun enrichOcrIfAllowed(assets: List<SourceAsset>): List<SourceAsset> {
+        val reader = photoOcrReader ?: return assets
+        return assets.map { asset ->
+            if (!asset.ocrText.isNullOrBlank() || asset.uri.isBlank()) {
+                asset
+            } else {
+                val extracted = try {
+                    reader.extractText(asset.uri)?.trim()?.takeIf { it.isNotEmpty() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (extracted != null) asset.copy(ocrText = extracted) else asset
+            }
         }
     }
 
@@ -249,15 +299,17 @@ class GenerateObserverDiaryUseCase(
         return draftEntry
     }
 
+    @Suppress("LongParameterList")
     private suspend fun executeWithPayloadRetry(
         credentials: ResolvedCredentials,
         prompt: PromptBundle,
         scopedAssets: List<SourceAsset>,
         initialImages: List<CompressedImagePayload>,
+        temperature: Double,
         requestJsonObject: Boolean
     ): LlmResult<String> {
         val firstResult = llmClient.generateCompletion(
-            buildRequest(credentials, prompt, initialImages, requestJsonObject)
+            buildRequest(credentials, prompt, initialImages, temperature, requestJsonObject)
         )
         val shouldCompressRetry = firstResult is LlmResult.Failure &&
             (firstResult.httpCode == HTTP_PAYLOAD_TOO_LARGE || firstResult.error.kind == ErrorKind.PAYLOAD_TOO_LARGE) &&
@@ -266,7 +318,9 @@ class GenerateObserverDiaryUseCase(
             firstResult
         } else {
             val smallerImages = encodeVisualAssets(scopedAssets, compressed = true)
-            llmClient.generateCompletion(buildRequest(credentials, prompt, smallerImages, requestJsonObject))
+            llmClient.generateCompletion(
+                buildRequest(credentials, prompt, smallerImages, temperature, requestJsonObject)
+            )
         }
     }
 
@@ -280,6 +334,7 @@ class GenerateObserverDiaryUseCase(
         localDate: String,
         scopedAssets: List<SourceAsset>,
         initialImages: List<CompressedImagePayload>,
+        temperature: Double,
         draftEntry: DiaryEntry,
         normalizedAssets: List<SourceAsset>
     ): ObserverGenerationOutcome {
@@ -296,13 +351,15 @@ class GenerateObserverDiaryUseCase(
             targetLocalDate = localDate,
             perspective = perspective,
             strictJsonRetry = true,
-            perspectiveFixHint = retryHint
+            perspectiveFixHint = retryHint,
+            attachedImageCount = initialImages.size
         )
         val retryResult = executeWithPayloadRetry(
             credentials = credentials,
             prompt = retryPrompt,
             scopedAssets = scopedAssets,
             initialImages = initialImages,
+            temperature = temperature,
             requestJsonObject = false
         )
 
@@ -449,6 +506,7 @@ class GenerateObserverDiaryUseCase(
         credentials: ResolvedCredentials,
         prompt: PromptBundle,
         images: List<CompressedImagePayload>,
+        temperature: Double,
         requestJsonObject: Boolean
     ): LlmCompletionRequest = LlmCompletionRequest(
         baseUrl = credentials.config.baseUrl,
@@ -457,6 +515,7 @@ class GenerateObserverDiaryUseCase(
         systemPrompt = prompt.systemPrompt,
         userPrompt = prompt.userPrompt,
         images = images,
+        temperature = temperature,
         requestJsonObject = requestJsonObject
     )
 

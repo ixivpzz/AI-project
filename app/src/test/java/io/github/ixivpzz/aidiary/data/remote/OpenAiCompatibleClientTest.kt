@@ -294,6 +294,33 @@ class OpenAiCompatibleClientTest {
         assertEquals(ErrorKind.NETWORK_UNAVAILABLE, (result as LlmResult.Failure).error.kind)
     }
 
+    @Test
+    fun `text only model rejecting image_url automatically falls back to text only request`() = runTest {
+        val client = createTestClient()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(HTTP_BAD_REQUEST)
+                .setBody("""{"error":{"message":"Failed to deserialize the JSON body: unknown variant 'image_url'"}}""")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(HTTP_OK)
+                .setBody("""{"choices":[{"message":{"content":"{\"body_md\":\"纯文本回退成功\"}"}}]}""")
+        )
+
+        val requestWithImage = sampleRequest().copy(
+            images = listOf(CompressedImagePayload("a1", "AQID", BYTE_COUNT_3))
+        )
+        val result = client.generateCompletion(requestWithImage)
+
+        assertEquals(LlmResult.Success("""{"body_md":"纯文本回退成功"}"""), result)
+        assertEquals(2, server.requestCount)
+        val firstBody = server.takeRequest().body.readUtf8()
+        val secondBody = server.takeRequest().body.readUtf8()
+        assertTrue(firstBody.contains("image_url"))
+        assertFalse(secondBody.contains("image_url"))
+    }
+
     private fun createTestClient(delays: MutableList<Long> = mutableListOf()): OpenAiCompatibleClient {
         val okHttp = OkHttpClient.Builder()
             .connectTimeout(TEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)

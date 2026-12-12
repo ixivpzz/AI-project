@@ -82,7 +82,8 @@ fun TimelineScreen(
     onWriteToday: () -> Unit,
     onResumeDraft: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenObservers: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     TimelineScreenContent(
@@ -90,7 +91,8 @@ fun TimelineScreen(
         onWriteToday = onWriteToday,
         onResumeDraft = onResumeDraft,
         onOpenDetail = onOpenDetail,
-        onOpenSettings = onOpenSettings
+        onOpenSettings = onOpenSettings,
+        onOpenObservers = onOpenObservers
     )
 }
 
@@ -101,7 +103,8 @@ fun TimelineScreenContent(
     onWriteToday: () -> Unit,
     onResumeDraft: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenObservers: () -> Unit = {}
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -114,6 +117,12 @@ fun TimelineScreenContent(
                     )
                 },
                 actions = {
+                    IconButton(onClick = onOpenObservers) {
+                        Icon(
+                            imageVector = Icons.Outlined.Visibility,
+                            contentDescription = "观测者"
+                        )
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,

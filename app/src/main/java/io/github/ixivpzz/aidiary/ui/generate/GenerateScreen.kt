@@ -33,6 +33,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -40,9 +43,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ixivpzz.aidiary.core.media.MediaPermissionHelper
 import io.github.ixivpzz.aidiary.core.media.PhotoPickerContract
 import io.github.ixivpzz.aidiary.core.time.DateUtils
+import io.github.ixivpzz.aidiary.domain.model.FactSource
+import io.github.ixivpzz.aidiary.domain.model.Observer
 import io.github.ixivpzz.aidiary.domain.model.PlaceScope
 import io.github.ixivpzz.aidiary.domain.model.ScannedPhoto
 import io.github.ixivpzz.aidiary.domain.repository.ImageEncoder
+import io.github.ixivpzz.aidiary.ui.observer.ObserverPersonaDialog
 
 private val ScreenHorizontalPadding = 20.dp
 private val SectionSpacing = 14.dp
@@ -151,6 +157,10 @@ fun GenerateScreenContent(
     onFallbackBodyChange: (String) -> Unit,
     onSaveFallback: () -> Unit
 ) {
+    var inspectingObserver by remember { mutableStateOf<Observer?>(null) }
+    inspectingObserver?.let { observer ->
+        ObserverPersonaDialog(observer = observer, onDismiss = { inspectingObserver = null })
+    }
     if (uiState.showObserverPicker) {
         ObserverPickerDialog(
             observers = uiState.availableObservers,
@@ -194,7 +204,9 @@ fun GenerateScreenContent(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = ScreenHorizontalPadding),
             onOpenSettings = onOpenSettings,
+            onOpenObservers = onOpenObservers,
             onOpenObserverPicker = onOpenObserverPicker,
+            onInspectPersona = { inspectingObserver = it },
             onSelectObserver = onSelectObserver,
             onSelectPlace = onSelectPlace,
             onPickPhotos = onPickPhotos,
@@ -215,7 +227,9 @@ private fun GenerateBody(
     uiState: GenerateUiState,
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit,
+    onOpenObservers: () -> Unit,
     onOpenObserverPicker: () -> Unit,
+    onInspectPersona: (Observer) -> Unit,
     onSelectObserver: (String?) -> Unit,
     onSelectPlace: (PlaceScope?) -> Unit,
     onPickPhotos: () -> Unit,
@@ -232,17 +246,36 @@ private fun GenerateBody(
     val canGenerate = !uiState.isGenerating &&
         !uiState.isScanningPhotos &&
         (selectedPhotos.isNotEmpty() || uiState.userHint.isNotBlank() || !uiState.isApiConfigured)
+    val activeObserver = uiState.selectedObserver
+    val scopePreview = remember(
+        activeObserver,
+        uiState.selectedDate,
+        selectedPhotos,
+        uiState.userHint,
+        uiState.selectedPlace
+    ) {
+        computeObserverScopePreview(
+            observer = activeObserver,
+            localDate = uiState.selectedDate,
+            photos = selectedPhotos,
+            userHint = uiState.userHint,
+            selectedPlace = uiState.selectedPlace
+        )
+    }
 
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(SectionSpacing)
     ) {
         ObserverSelectorChipBar(
-            selectedObserver = uiState.selectedObserver,
+            observers = uiState.availableObservers,
+            selectedObserver = activeObserver,
+            scopePreview = scopePreview,
             enabled = !uiState.isGenerating,
-            onClick = onOpenObserverPicker
+            onSelectObserver = onSelectObserver,
+            onInspectPersona = onInspectPersona,
+            onManageObservers = onOpenObservers
         )
-        val activeObserver = uiState.selectedObserver
         if (activeObserver != null && PlaceScope.ALL !in activeObserver.knowScope.places) {
             CoarsePlaceSelectorRow(
                 selectedPlace = uiState.selectedPlace,
@@ -250,44 +283,23 @@ private fun GenerateBody(
                 onSelectPlace = onSelectPlace
             )
         }
-        if (!uiState.isApiConfigured) {
-            ApiNotConfiguredBanner(onOpenSettings = onOpenSettings)
-        }
-        PhotoPickerActionRow(
-            enabled = !uiState.isGenerating && !uiState.isScanningPhotos,
+        GenerateAssetsAndHintSection(
+            uiState = uiState,
+            selectedPhotos = selectedPhotos,
+            activeObserver = activeObserver,
+            onOpenSettings = onOpenSettings,
             onPickPhotos = onPickPhotos,
-            onReadTodayPhotos = onReadTodayPhotos
-        )
-        uiState.mediaNoticeMessage?.let { notice ->
-            MediaNoticeBanner(message = notice, onPickPhotos = onPickPhotos)
-        }
-        if (uiState.deduplicatedCount > 0) {
-            DeduplicationNoticeBanner(deduplicatedCount = uiState.deduplicatedCount)
-        }
-        if (uiState.groupedPhotos.isNotEmpty()) {
-            DateChipSelector(
-                groupedPhotos = uiState.groupedPhotos,
-                selectedDate = uiState.selectedDate,
-                onSelectDate = onSelectDate
-            )
-        }
-        PhotoAssetsSection(
-            photos = selectedPhotos,
-            enabled = !uiState.isGenerating,
-            onRemovePhoto = { photoId -> onRemovePhoto(uiState.selectedDate, photoId) }
-        )
-        OutlinedTextField(
-            value = uiState.userHint,
-            onValueChange = onHintChange,
-            enabled = !uiState.isGenerating,
-            label = { Text(text = "今天想补充的一句话（可选）") },
-            maxLines = HINT_MAX_LINES,
-            modifier = Modifier.fillMaxWidth()
+            onReadTodayPhotos = onReadTodayPhotos,
+            onSelectDate = onSelectDate,
+            onRemovePhoto = onRemovePhoto,
+            onHintChange = onHintChange
         )
         GeneratePhaseSection(
             phase = uiState.phase,
+            selectedObserverId = uiState.selectedObserverId,
             onRetry = onGenerate,
             onOpenSettings = onOpenSettings,
+            onQuickSwitchObserver = { observerId -> onSelectObserver(observerId) },
             onSwitchObserver = onOpenObserverPicker,
             onUseFirstPerson = { onSelectObserver(null) },
             onFallbackTitleChange = onFallbackTitleChange,
@@ -295,12 +307,82 @@ private fun GenerateBody(
             onSaveFallback = onSaveFallback
         )
         GeneratePrimaryButton(
+            observerName = activeObserver?.name,
             isGenerating = uiState.isGenerating,
             enabled = canGenerate,
             onGenerate = onGenerate
         )
         Spacer(modifier = Modifier.height(BottomSpacer))
     }
+}
+
+@Composable
+private fun GenerateAssetsAndHintSection(
+    uiState: GenerateUiState,
+    selectedPhotos: List<ScannedPhoto>,
+    activeObserver: Observer?,
+    onOpenSettings: () -> Unit,
+    onPickPhotos: () -> Unit,
+    onReadTodayPhotos: () -> Unit,
+    onSelectDate: (String) -> Unit,
+    onRemovePhoto: (String, String) -> Unit,
+    onHintChange: (String) -> Unit
+) {
+    if (!uiState.isApiConfigured) {
+        ApiNotConfiguredBanner(onOpenSettings = onOpenSettings)
+    }
+    PhotoPickerActionRow(
+        enabled = !uiState.isGenerating && !uiState.isScanningPhotos,
+        onPickPhotos = onPickPhotos,
+        onReadTodayPhotos = onReadTodayPhotos
+    )
+    uiState.mediaNoticeMessage?.let { notice ->
+        MediaNoticeBanner(message = notice, onPickPhotos = onPickPhotos)
+    }
+    if (uiState.deduplicatedCount > 0) {
+        DeduplicationNoticeBanner(deduplicatedCount = uiState.deduplicatedCount)
+    }
+    if (uiState.groupedPhotos.isNotEmpty()) {
+        DateChipSelector(
+            groupedPhotos = uiState.groupedPhotos,
+            selectedDate = uiState.selectedDate,
+            onSelectDate = onSelectDate
+        )
+    }
+    PhotoAssetsSection(
+        photos = selectedPhotos,
+        enabled = !uiState.isGenerating,
+        onRemovePhoto = { photoId -> onRemovePhoto(uiState.selectedDate, photoId) }
+    )
+    HintInputField(
+        value = uiState.userHint,
+        enabled = !uiState.isGenerating,
+        activeObserver = activeObserver,
+        onValueChange = onHintChange
+    )
+}
+
+@Composable
+private fun HintInputField(
+    value: String,
+    enabled: Boolean,
+    activeObserver: Observer?,
+    onValueChange: (String) -> Unit
+) {
+    val noteIgnored = activeObserver != null && FactSource.NOTE !in activeObserver.knowScope.sources
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        label = { Text(text = "今天想补充的一句话（可选）") },
+        supportingText = if (noteIgnored && activeObserver != null) {
+            { Text(text = "提示：「${activeObserver.name}」的可见范围不含「笔记」，不会读取补充文字") }
+        } else {
+            null
+        },
+        maxLines = HINT_MAX_LINES,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable
@@ -349,8 +431,10 @@ private fun PhotoPickerActionRow(enabled: Boolean, onPickPhotos: () -> Unit, onR
 @Composable
 private fun GeneratePhaseSection(
     phase: GeneratePhase,
+    selectedObserverId: String?,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
+    onQuickSwitchObserver: (String) -> Unit,
     onSwitchObserver: () -> Unit,
     onUseFirstPerson: () -> Unit,
     onFallbackTitleChange: (String) -> Unit,
@@ -362,6 +446,8 @@ private fun GeneratePhaseSection(
         is GeneratePhase.EmptyFacts -> EmptyFactsGuidanceCard(
             observerName = phase.observerName,
             message = phase.message,
+            selectedObserverId = selectedObserverId,
+            onQuickSwitchObserver = onQuickSwitchObserver,
             onSwitchObserver = onSwitchObserver,
             onUseFirstPerson = onUseFirstPerson
         )
@@ -384,7 +470,18 @@ private fun GeneratePhaseSection(
 }
 
 @Composable
-private fun GeneratePrimaryButton(isGenerating: Boolean, enabled: Boolean, onGenerate: () -> Unit) {
+private fun GeneratePrimaryButton(
+    observerName: String?,
+    isGenerating: Boolean,
+    enabled: Boolean,
+    onGenerate: () -> Unit
+) {
+    val label = when {
+        isGenerating && observerName != null -> "「$observerName」正在写作…"
+        isGenerating -> "生成中…"
+        observerName != null -> "让「$observerName」写这篇日记"
+        else -> "一键生成日记"
+    }
     Button(
         onClick = onGenerate,
         enabled = enabled,
@@ -392,6 +489,6 @@ private fun GeneratePrimaryButton(isGenerating: Boolean, enabled: Boolean, onGen
     ) {
         Icon(imageVector = Icons.Outlined.AutoAwesome, contentDescription = null)
         Spacer(modifier = Modifier.width(SmallSpacing))
-        Text(text = if (isGenerating) "生成中…" else "一键生成日记")
+        Text(text = label)
     }
 }

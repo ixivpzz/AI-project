@@ -81,7 +81,7 @@
 - 不得擅自升级 Kotlin / AGP / Compose BOM。
 - 新增任何依赖，必须在计划里说明理由并等确认。
 
-### 实际锁定版本（已通过全量编译、ktlintCheck、detekt、165 项单测与 Release R8 打包验证）
+### 实际锁定版本（已通过全量编译、ktlintCheck、detekt、169 项单测与 Release R8 打包验证）
 
 | 库 / 工具 | 实际锁定版本 | 备注 |
 |---|---|---|
@@ -99,7 +99,7 @@
 | ML Kit text-recognition | 16.0.1 | `com.google.mlkit:text-recognition-chinese`，离线失败优雅降级 |
 | ExifInterface | 1.4.2 | 读取 EXIF 拍摄时间、时区偏移与 GPS |
 | ktlint / detekt | 14.2.0 / 2.0.0-alpha.7 | `org.jlleitschuh.gradle.ktlint` + `dev.detekt` |
-| 单测框架 | JUnit 4.13.2 / Robolectric 4.17 | 共 28 组 165 项单测全部通过（含观测者模式全套单测与验收测试） |
+| 单测框架 | JUnit 4.13.2 / Robolectric 4.17 | 共 28 组 169 项单测全部通过（含观测者模式全套单测与验收测试） |
 
 > 所有版本均集中声明于 `gradle/libs.versions.toml`，模块 `build.gradle.kts` 中零硬编码版本号。
 

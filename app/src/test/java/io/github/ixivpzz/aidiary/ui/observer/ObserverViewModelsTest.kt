@@ -130,7 +130,7 @@ class ObserverViewModelsTest {
         assertEquals(ObserverRelationship.OBSERVE, initial.relationship)
         assertEquals(
             KnowScope(
-                sources = setOf(FactSource.PHOTO),
+                sources = setOf(FactSource.PHOTO, FactSource.NOTE),
                 timeWindow = TimeWindow.ALL,
                 places = setOf(PlaceScope.ALL),
                 memory = MemoryScope.TODAY

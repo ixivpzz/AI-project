@@ -182,6 +182,59 @@ fun DiaryVersionSwitcherRow(
 }
 
 @Composable
+fun ObserverRewriteOptionsCard(
+    observers: List<Observer>,
+    currentObserverId: String?,
+    isRewriting: Boolean,
+    errorMessage: String?,
+    showError: Boolean,
+    onRewriteWithObserver: (String) -> Unit,
+    onDismissError: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val candidates = observers.filter { it.id != currentObserverId }
+    if (candidates.isEmpty()) return
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(CardCornerRadius),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(CardBorderWidth, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(CardPadding),
+            verticalArrangement = Arrangement.spacedBy(SmallSpacing)
+        ) {
+            Text(
+                text = "换一个观测者视角再写一版",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "用同一天的照片尝试不同观测者的口吻，当前版本会完整保留，可在顶部随时切换对比。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (showError && !errorMessage.isNullOrBlank()) {
+                RewriteErrorBanner(message = errorMessage, onDismiss = onDismissError)
+            }
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(items = candidates, key = { it.id }) { observer ->
+                    FilterChip(
+                        selected = false,
+                        enabled = !isRewriting,
+                        onClick = { onRewriteWithObserver(observer.id) },
+                        label = { Text(text = observer.name) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun RewriteFirstPersonCard(
     isRewriting: Boolean,
     errorMessage: String?,

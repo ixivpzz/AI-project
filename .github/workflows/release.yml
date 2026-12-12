@@ -112,20 +112,24 @@ jobs:
           cat <<'EOF' >> release-notes.md
 
           ### 本版更新亮点
-          - 新增 **第二人称「观测者」模式**（人称、人设、知识范围三维度解耦，默认仍保持第一人称零回归）。
-          - 内置三大预设观测者：**守夜人**（傍晚/家/不读文字/仅看当天）、**阿刺**（照片+截图/可读文字/近 7 天）、**编号 07**（照片+位置/可认人名/全部历史），并支持结构化表单创建/复制/编辑自定义观测者。
-          - **纯代码硬过滤 + 视觉素材上传隔离**：超出观测者知识范围的事实、OCR 文本与照片在进入大模型前即在本地代码层裁剪。
-          - **详情页体验与敏感日降级**：支持查看人设卡、「TA 没看见的部分（`unknowns`）」、悲伤日一键「换成记录模式（编号 07）」、设置页按观测者永久关闭「调侃」语气，以及一键「用我自己的语气重写」并保留原观测者版本切换。
-          - **数据库无损迁移**：Room v1 → v2 显式迁移保留全部既有本地加密日记。
+          - **强化观测者人设与语气区分度**：在系统提示词与用户提示词双重锁定身份、口吻、句式节奏与人称规则，明确引导结合已过滤照片的画面细节描写，并按人设差异化采样温度（如「编号 07」低温度冷静公文体、「阿刺」直球毒舌吐槽体、「守夜人」克制短句旁观体）。
+          - **修复观测者自称「我」误判**：优化第二人称自检规则，不再把观测者自述（「我今天看见你」「我傍晚注意到你」）误判为第一人称违规，避免无谓重试冲淡语气。
+          - **端侧实时 OCR 补全与纯文本模型自动降级**：选「阿刺」等可读文字观测者时，生成前自动在端侧执行文字识别；使用 DeepSeek `deepseek-chat` 等纯文本模型时自动剥离图片降级为纯文本元数据重试。
+          - **更直观的观测者切换与对比体验**：
+            - 时间线页顶栏新增「观测者」快捷入口；
+            - 生成页顶部直接平铺观测者一键切换栏、激活人设卡与实时可见素材预检提示，底部生成按钮明确显示当前写作观测者；
+            - 详情页新增「换一个观测者视角再写一版」，支持在同一天照片上快速生成多版本并切卡对比；
+            - 新建自定义观测者默认勾选「照片 + 笔记」。
 
-          ### 安装说明
+          ### 安装与无损覆盖更新说明
           EOF
           if [ "${HAS_RELEASE}" = "true" ]; then
-            printf -- '- 优先下载安装 `AiDiary-%s-release.apk`（已正式签名并开启 R8 压缩）；`AiDiary-%s-debug.apk` 供调试测试使用。\n' "${TAG}" "${TAG}" >> release-notes.md
+            printf -- '- 优先下载安装 `AiDiary-%s-release.apk`（固定正式签名 + R8 压缩）；首次安装后，未来所有版本均可在 GitHub Releases 下载并直接覆盖更新，**无需卸载重装，保留全部本地加密日记**。\n' "${TAG}" >> release-notes.md
           else
-            printf -- '- 直接下载安装 `AiDiary-%s-debug.apk`（仓库暂未配置 Release 签名 Secrets，当前提供可直接安装的 Debug 签名包；如需正式签名包可在仓库 Secrets 配置签名参数后重新触发）。\n' "${TAG}" >> release-notes.md
+            printf -- '- 当前提供可直接安装的 `AiDiary-%s-debug.apk`（仓库暂未配置固定 Release 签名 Secrets）。\n' "${TAG}" >> release-notes.md
+            printf -- '- **如何做到未来不用重装直接覆盖更新**：在仓库 Settings → Secrets and variables → Actions 中配置固定密钥库的 4 项 Secrets（`ANDROID_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）后，以后每次 Release 均使用同一签名，直接覆盖更新无需卸载。\n' >> release-notes.md
           fi
-          printf -- '- 覆盖安装需保证新旧包使用同一签名；可对照 `SHA256SUMS.txt` 校验安装包完整性。\n' >> release-notes.md
+          printf -- '- 可对照 `SHA256SUMS.txt` 校验安装包完整性。\n' >> release-notes.md
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release edit "${TAG}" --title "AiDiary ${TAG}" --notes-file release-notes.md
