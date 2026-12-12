@@ -26,6 +26,8 @@ import io.github.ixivpzz.aidiary.domain.repository.PhotoOcrReader
 import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
 import io.github.ixivpzz.aidiary.domain.usecase.BuildPromptUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.DiaryResponseParser
+import io.github.ixivpzz.aidiary.domain.usecase.ExtractFactsUseCase
+import io.github.ixivpzz.aidiary.domain.usecase.FilterFactsUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.GenerateDiaryUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.ScanPhotosUseCase
 import kotlinx.coroutines.CoroutineScope
@@ -120,6 +122,14 @@ class AppContainer(applicationContext: Context) {
 
     val diaryResponseParser: DiaryResponseParser by lazy {
         DiaryResponseParser()
+    }
+
+    val extractFactsUseCase: ExtractFactsUseCase by lazy {
+        ExtractFactsUseCase()
+    }
+
+    val filterFactsUseCase: FilterFactsUseCase by lazy {
+        FilterFactsUseCase()
     }
 
     val generateDiaryUseCase: GenerateDiaryUseCase by lazy {
