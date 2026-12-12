@@ -24,11 +24,15 @@ import io.github.ixivpzz.aidiary.domain.repository.ObserverRepository
 import io.github.ixivpzz.aidiary.domain.repository.PhotoMetadataReader
 import io.github.ixivpzz.aidiary.domain.repository.PhotoOcrReader
 import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
+import io.github.ixivpzz.aidiary.domain.usecase.BuildObserverPromptUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.BuildPromptUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.DiaryResponseParser
 import io.github.ixivpzz.aidiary.domain.usecase.ExtractFactsUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.FilterFactsUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.GenerateDiaryUseCase
+import io.github.ixivpzz.aidiary.domain.usecase.GenerateObserverDiaryUseCase
+import io.github.ixivpzz.aidiary.domain.usecase.ObserverResponseParser
+import io.github.ixivpzz.aidiary.domain.usecase.PerspectiveSelfChecker
 import io.github.ixivpzz.aidiary.domain.usecase.ScanPhotosUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +134,33 @@ class AppContainer(applicationContext: Context) {
 
     val filterFactsUseCase: FilterFactsUseCase by lazy {
         FilterFactsUseCase()
+    }
+
+    val buildObserverPromptUseCase: BuildObserverPromptUseCase by lazy {
+        BuildObserverPromptUseCase()
+    }
+
+    val observerResponseParser: ObserverResponseParser by lazy {
+        ObserverResponseParser()
+    }
+
+    val perspectiveSelfChecker: PerspectiveSelfChecker by lazy {
+        PerspectiveSelfChecker()
+    }
+
+    val generateObserverDiaryUseCase: GenerateObserverDiaryUseCase by lazy {
+        GenerateObserverDiaryUseCase(
+            settingsRepository = settingsRepository,
+            diaryRepository = diaryRepository,
+            assetRepository = assetRepository,
+            imageEncoder = imageEncoder,
+            llmClient = llmClient,
+            extractFactsUseCase = extractFactsUseCase,
+            filterFactsUseCase = filterFactsUseCase,
+            buildObserverPromptUseCase = buildObserverPromptUseCase,
+            observerResponseParser = observerResponseParser,
+            perspectiveSelfChecker = perspectiveSelfChecker
+        )
     }
 
     val generateDiaryUseCase: GenerateDiaryUseCase by lazy {
