@@ -233,11 +233,13 @@ class MediaAndroidComponentsTest {
             .get()
         assertEquals(1, workInfos.size)
         assertTrue(workInfos.first().tags.contains(WorkManagerScheduler.WORK_TAG_OCR))
+        WorkManager.getInstance(app).cancelAllWork().result.get()
 
+        val directJobId = "job-ocr-direct"
         val worker = TestListenableWorkerBuilder.from(app, ScanAndOcrWorker::class.java)
             .setInputData(
                 ScanAndOcrWorker.buildInputData(
-                    jobId = scheduledJobId,
+                    jobId = directJobId,
                     diaryId = diaryId,
                     assetUris = listOf(asset1.uri, asset2.uri)
                 )
@@ -249,7 +251,7 @@ class MediaAndroidComponentsTest {
         assertEquals(ListenableWorker.Result.success(), result)
         assertEquals("咖啡订单 已完成", fakeAssetRepo.getAssetsForDiary(diaryId).first { it.id == "asset-1" }.ocrText)
         assertNull(fakeAssetRepo.getAssetsForDiary(diaryId).first { it.id == "asset-2" }.ocrText)
-        assertEquals(JobStatus.DONE, fakeJobRepo.getJob(scheduledJobId)?.status)
+        assertEquals(JobStatus.DONE, fakeJobRepo.getJob(directJobId)?.status)
     }
 
     @Test
@@ -344,6 +346,7 @@ class MediaAndroidComponentsTest {
     }
 
     private class WorkerFakeAssetRepository : AssetRepository {
+        private val lock = Any()
         private val assetsFlow = MutableStateFlow<List<SourceAsset>>(emptyList())
 
         override fun observeAssetsForDiary(diaryId: String): Flow<List<SourceAsset>> =
@@ -353,60 +356,81 @@ class MediaAndroidComponentsTest {
             assetsFlow.value.filter { it.diaryId == diaryId }
 
         override suspend fun upsertAssets(assets: List<SourceAsset>) {
-            val byId = assetsFlow.value.associateBy { it.id }.toMutableMap()
-            assets.forEach { asset -> byId[asset.id] = asset }
-            assetsFlow.value = byId.values.toList()
+            synchronized(lock) {
+                val byId = assetsFlow.value.associateBy { it.id }.toMutableMap()
+                assets.forEach { asset -> byId[asset.id] = asset }
+                assetsFlow.value = byId.values.toList()
+            }
         }
 
         override suspend fun updateOcrText(assetId: String, ocrText: String?) {
-            assetsFlow.value = assetsFlow.value.map { asset ->
-                if (asset.id == assetId) asset.copy(ocrText = ocrText) else asset
+            synchronized(lock) {
+                assetsFlow.value = assetsFlow.value.map { asset ->
+                    if (asset.id == assetId) asset.copy(ocrText = ocrText) else asset
+                }
             }
         }
 
         override suspend fun updateCaption(assetId: String, caption: String?) {
-            assetsFlow.value = assetsFlow.value.map { asset ->
-                if (asset.id == assetId) asset.copy(caption = caption) else asset
+            synchronized(lock) {
+                assetsFlow.value = assetsFlow.value.map { asset ->
+                    if (asset.id == assetId) asset.copy(caption = caption) else asset
+                }
             }
         }
 
         override suspend fun findByHash(hash: String): SourceAsset? = assetsFlow.value.firstOrNull { it.hash == hash }
 
         override suspend fun deleteAssetsForDiary(diaryId: String) {
-            assetsFlow.value = assetsFlow.value.filterNot { it.diaryId == diaryId }
+            synchronized(lock) {
+                assetsFlow.value = assetsFlow.value.filterNot { it.diaryId == diaryId }
+            }
         }
 
         override suspend fun clearLocalCache() = Unit
     }
 
     private class WorkerFakeJobRepository : JobRepository {
+        private val lock = Any()
         private val jobsFlow = MutableStateFlow<List<BackgroundJob>>(emptyList())
         private val history = mutableMapOf<String, MutableList<JobStatus>>()
 
-        fun statusHistory(id: String): List<JobStatus> = history[id].orEmpty().toList()
+        fun statusHistory(id: String): List<JobStatus> = synchronized(lock) {
+            history[id].orEmpty().toList()
+        }
 
         override fun observeJobs(): Flow<List<BackgroundJob>> = jobsFlow
 
         override suspend fun enqueueJob(job: BackgroundJob) {
-            history.getOrPut(job.id) { mutableListOf() }.add(job.status)
-            val byId = jobsFlow.value.associateBy { it.id }.toMutableMap()
-            byId[job.id] = job
-            jobsFlow.value = byId.values.toList()
+            synchronized(lock) {
+                history.getOrPut(job.id) { mutableListOf() }.add(job.status)
+                val byId = jobsFlow.value.associateBy { it.id }.toMutableMap()
+                byId[job.id] = job
+                jobsFlow.value = byId.values.toList()
+            }
         }
 
         override suspend fun updateJobStatus(id: String, status: JobStatus, attempts: Int, lastError: String?) {
-            val existing = getJob(id) ?: BackgroundJob(
-                id = id,
-                type = JobType.OCR,
-                status = status,
-                attempts = attempts,
-                lastError = lastError,
-                createdAt = FALLBACK_CLOCK_MILLIS
-            )
-            enqueueJob(existing.copy(status = status, attempts = attempts, lastError = lastError))
+            synchronized(lock) {
+                val existing = jobsFlow.value.firstOrNull { it.id == id } ?: BackgroundJob(
+                    id = id,
+                    type = JobType.OCR,
+                    status = status,
+                    attempts = attempts,
+                    lastError = lastError,
+                    createdAt = FALLBACK_CLOCK_MILLIS
+                )
+                val updated = existing.copy(status = status, attempts = attempts, lastError = lastError)
+                history.getOrPut(updated.id) { mutableListOf() }.add(updated.status)
+                val byId = jobsFlow.value.associateBy { it.id }.toMutableMap()
+                byId[updated.id] = updated
+                jobsFlow.value = byId.values.toList()
+            }
         }
 
-        override suspend fun getJob(id: String): BackgroundJob? = jobsFlow.value.firstOrNull { it.id == id }
+        override suspend fun getJob(id: String): BackgroundJob? = synchronized(lock) {
+            jobsFlow.value.firstOrNull { it.id == id }
+        }
     }
 
     private companion object {

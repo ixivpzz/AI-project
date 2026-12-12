@@ -1,0 +1,137 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    name: Build & Publish GitHub Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for Gradle wrapper
+        run: chmod +x ./gradlew
+
+      - name: Run quality checks, unit tests, and build Debug APK
+        run: ./gradlew ktlintCheck detekt testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Check signing secrets availability
+        id: signing_check
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && \
+             [ -n "${KEYSTORE_PASSWORD}" ] && \
+             [ -n "${KEY_ALIAS}" ] && \
+             [ -n "${KEY_PASSWORD}" ]; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+            echo "Release signing secrets are not configured; publishing installable Debug APK."
+          fi
+
+      - name: Decode release keystore and build signed Release APK
+        if: steps.signing_check.outputs.available == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          umask 077
+          KEYSTORE_FILE="${RUNNER_TEMP}/aidiary-release.jks"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 --decode > "${KEYSTORE_FILE}"
+          if [ ! -s "${KEYSTORE_FILE}" ]; then
+            echo "Decoded keystore file is empty." >&2
+            exit 1
+          fi
+          ANDROID_KEYSTORE_PATH="${KEYSTORE_FILE}" ./gradlew assembleRelease --no-daemon
+          rm -f "${KEYSTORE_FILE}"
+
+      - name: Prepare release assets and SHA-256 checksums
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          HAS_RELEASE: ${{ steps.signing_check.outputs.available }}
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/AiDiary-${TAG}-debug.apk"
+          if [ "${HAS_RELEASE}" = "true" ] && [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk "release-assets/AiDiary-${TAG}-release.apk"
+            if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+              cp app/build/outputs/mapping/release/mapping.txt "release-assets/AiDiary-${TAG}-mapping.txt"
+            fi
+          fi
+          (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Publish GitHub Release with APK assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          HAS_RELEASE: ${{ steps.signing_check.outputs.available }}
+        run: |
+          echo "## AI 日记本（AiDiary）${TAG}" > release-notes.md
+          cat <<'EOF' >> release-notes.md
+
+          ### 本版更新亮点
+          - 新增 **第二人称「观测者」模式**（人称、人设、知识范围三维度解耦，默认仍保持第一人称零回归）。
+          - 内置三大预设观测者：**守夜人**（傍晚/家/不读文字/仅看当天）、**阿刺**（照片+截图/可读文字/近 7 天）、**编号 07**（照片+位置/可认人名/全部历史），并支持结构化表单创建/复制/编辑自定义观测者。
+          - **纯代码硬过滤 + 视觉素材上传隔离**：超出观测者知识范围的事实、OCR 文本与照片在进入大模型前即在本地代码层裁剪。
+          - **详情页体验与敏感日降级**：支持查看人设卡、「TA 没看见的部分（`unknowns`）」、悲伤日一键「换成记录模式（编号 07）」、设置页按观测者永久关闭「调侃」语气，以及一键「用我自己的语气重写」并保留原观测者版本切换。
+          - **数据库无损迁移**：Room v1 → v2 显式迁移保留全部既有本地加密日记。
+
+          ### 安装说明
+          EOF
+          if [ "${HAS_RELEASE}" = "true" ]; then
+            printf -- '- 优先下载安装 `AiDiary-%s-release.apk`（已正式签名并开启 R8 压缩）；`AiDiary-%s-debug.apk` 供调试测试使用。\n' "${TAG}" "${TAG}" >> release-notes.md
+          else
+            printf -- '- 直接下载安装 `AiDiary-%s-debug.apk`（仓库暂未配置 Release 签名 Secrets，当前提供可直接安装的 Debug 签名包；如需正式签名包可在仓库 Secrets 配置签名参数后重新触发）。\n' "${TAG}" >> release-notes.md
+          fi
+          printf -- '- 覆盖安装需保证新旧包使用同一签名；可对照 `SHA256SUMS.txt` 校验安装包完整性。\n' >> release-notes.md
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "AiDiary ${TAG}" --notes-file release-notes.md
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            gh release create "${TAG}" release-assets/* \
+              --title "AiDiary ${TAG}" \
+              --notes-file release-notes.md
+          fi

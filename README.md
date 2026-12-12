@@ -215,6 +215,8 @@ export KEY_PASSWORD="your_key_password"
 
 CI 工作流定义在 [.github/workflows/android-ci.yml](./.github/workflows/android-ci.yml)：每次向 `main` 推送或提交 Pull Request 时自动运行 `ktlintCheck`、`detekt`、`testDebugUnitTest` 与 `assembleDebug`；仅当仓库配置齐备 4 个签名 Secrets（`ANDROID_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）时才执行签名 `assembleRelease`，未配置时自动跳过且不阻塞 PR 检查。
 
+自动发版工作流定义在 [.github/workflows/release.yml](./.github/workflows/release.yml)：推送 `v*` 标签（如 `v0.2.0`）或在 Actions 页面手动触发后，会自动跑完全量检查与单测、创建 GitHub Release，并上传可直接安装的 APK 与 `SHA256SUMS.txt`（配置签名 Secrets 后同步附加正式签名 Release APK）。
+
 ---
 
 ## 已知注意事项
