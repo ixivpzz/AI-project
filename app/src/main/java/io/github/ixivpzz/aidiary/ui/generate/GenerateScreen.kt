@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ixivpzz.aidiary.core.media.MediaPermissionHelper
 import io.github.ixivpzz.aidiary.core.media.PhotoPickerContract
 import io.github.ixivpzz.aidiary.core.time.DateUtils
+import io.github.ixivpzz.aidiary.domain.model.PlaceScope
 import io.github.ixivpzz.aidiary.domain.model.ScannedPhoto
 import io.github.ixivpzz.aidiary.domain.repository.ImageEncoder
 
@@ -56,6 +57,7 @@ fun GenerateScreen(
     viewModel: GenerateViewModel,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenObservers: () -> Unit = {},
     onDiaryGenerated: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -97,6 +99,14 @@ fun GenerateScreen(
         uiState = uiState,
         onBack = onBack,
         onOpenSettings = onOpenSettings,
+        onOpenObservers = {
+            viewModel.dismissObserverPicker()
+            onOpenObservers()
+        },
+        onOpenObserverPicker = viewModel::openObserverPicker,
+        onDismissObserverPicker = viewModel::dismissObserverPicker,
+        onSelectObserver = viewModel::selectObserver,
+        onSelectPlace = viewModel::selectPlace,
         onPickPhotos = { photoPickerLauncher.launch(Unit) },
         onReadTodayPhotos = handleReadTodayPhotos,
         onSelectDate = viewModel::selectDate,
@@ -126,6 +136,11 @@ fun GenerateScreenContent(
     uiState: GenerateUiState,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenObservers: () -> Unit = {},
+    onOpenObserverPicker: () -> Unit = {},
+    onDismissObserverPicker: () -> Unit = {},
+    onSelectObserver: (String?) -> Unit = {},
+    onSelectPlace: (PlaceScope?) -> Unit = {},
     onPickPhotos: () -> Unit,
     onReadTodayPhotos: () -> Unit,
     onSelectDate: (String) -> Unit,
@@ -136,6 +151,16 @@ fun GenerateScreenContent(
     onFallbackBodyChange: (String) -> Unit,
     onSaveFallback: () -> Unit
 ) {
+    if (uiState.showObserverPicker) {
+        ObserverPickerDialog(
+            observers = uiState.availableObservers,
+            selectedObserverId = uiState.selectedObserverId,
+            onSelectObserver = onSelectObserver,
+            onManageObservers = onOpenObservers,
+            onDismiss = onDismissObserverPicker
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -169,6 +194,9 @@ fun GenerateScreenContent(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = ScreenHorizontalPadding),
             onOpenSettings = onOpenSettings,
+            onOpenObserverPicker = onOpenObserverPicker,
+            onSelectObserver = onSelectObserver,
+            onSelectPlace = onSelectPlace,
             onPickPhotos = onPickPhotos,
             onReadTodayPhotos = onReadTodayPhotos,
             onSelectDate = onSelectDate,
@@ -187,6 +215,9 @@ private fun GenerateBody(
     uiState: GenerateUiState,
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit,
+    onOpenObserverPicker: () -> Unit,
+    onSelectObserver: (String?) -> Unit,
+    onSelectPlace: (PlaceScope?) -> Unit,
     onPickPhotos: () -> Unit,
     onReadTodayPhotos: () -> Unit,
     onSelectDate: (String) -> Unit,
@@ -206,6 +237,19 @@ private fun GenerateBody(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(SectionSpacing)
     ) {
+        ObserverSelectorChipBar(
+            selectedObserver = uiState.selectedObserver,
+            enabled = !uiState.isGenerating,
+            onClick = onOpenObserverPicker
+        )
+        val activeObserver = uiState.selectedObserver
+        if (activeObserver != null && PlaceScope.ALL !in activeObserver.knowScope.places) {
+            CoarsePlaceSelectorRow(
+                selectedPlace = uiState.selectedPlace,
+                enabled = !uiState.isGenerating,
+                onSelectPlace = onSelectPlace
+            )
+        }
         if (!uiState.isApiConfigured) {
             ApiNotConfiguredBanner(onOpenSettings = onOpenSettings)
         }
@@ -244,6 +288,8 @@ private fun GenerateBody(
             phase = uiState.phase,
             onRetry = onGenerate,
             onOpenSettings = onOpenSettings,
+            onSwitchObserver = onOpenObserverPicker,
+            onUseFirstPerson = { onSelectObserver(null) },
             onFallbackTitleChange = onFallbackTitleChange,
             onFallbackBodyChange = onFallbackBodyChange,
             onSaveFallback = onSaveFallback
@@ -305,12 +351,20 @@ private fun GeneratePhaseSection(
     phase: GeneratePhase,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
+    onSwitchObserver: () -> Unit,
+    onUseFirstPerson: () -> Unit,
     onFallbackTitleChange: (String) -> Unit,
     onFallbackBodyChange: (String) -> Unit,
     onSaveFallback: () -> Unit
 ) {
     when (phase) {
         GeneratePhase.Generating -> GenerateLoadingCard()
+        is GeneratePhase.EmptyFacts -> EmptyFactsGuidanceCard(
+            observerName = phase.observerName,
+            message = phase.message,
+            onSwitchObserver = onSwitchObserver,
+            onUseFirstPerson = onUseFirstPerson
+        )
         is GeneratePhase.ParseFallback -> ParseFallbackCard(
             fallback = phase,
             onTitleChange = onFallbackTitleChange,

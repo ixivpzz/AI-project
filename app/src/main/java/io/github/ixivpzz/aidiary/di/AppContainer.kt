@@ -34,6 +34,7 @@ import io.github.ixivpzz.aidiary.domain.usecase.GenerateDiaryUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.GenerateObserverDiaryUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.ObserverResponseParser
 import io.github.ixivpzz.aidiary.domain.usecase.PerspectiveSelfChecker
+import io.github.ixivpzz.aidiary.domain.usecase.RewriteDiaryVersionUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.ScanPhotosUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -165,6 +166,16 @@ class AppContainer(applicationContext: Context) {
             buildObserverPromptUseCase = buildObserverPromptUseCase,
             observerResponseParser = observerResponseParser,
             perspectiveSelfChecker = perspectiveSelfChecker
+        )
+    }
+
+    val rewriteDiaryVersionUseCase: RewriteDiaryVersionUseCase by lazy {
+        RewriteDiaryVersionUseCase(
+            diaryRepository = diaryRepository,
+            observerRepository = observerRepository,
+            generateDiaryUseCase = generateDiaryUseCase,
+            generateObserverDiaryUseCase = generateObserverDiaryUseCase,
+            ensurePresetObserversUseCase = ensurePresetObserversUseCase
         )
     }
 

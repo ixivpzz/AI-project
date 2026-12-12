@@ -6,16 +6,20 @@ import io.github.ixivpzz.aidiary.core.media.MediaAccessLevel
 import io.github.ixivpzz.aidiary.core.media.MediaPermissionHelper
 import io.github.ixivpzz.aidiary.core.time.DateUtils
 import io.github.ixivpzz.aidiary.domain.model.AppError
-import io.github.ixivpzz.aidiary.domain.model.DiaryEntry
 import io.github.ixivpzz.aidiary.domain.model.DiaryStatus
 import io.github.ixivpzz.aidiary.domain.model.DiaryWithAssets
 import io.github.ixivpzz.aidiary.domain.model.GenerationOutcome
+import io.github.ixivpzz.aidiary.domain.model.Observer
+import io.github.ixivpzz.aidiary.domain.model.ObserverGenerationOutcome
+import io.github.ixivpzz.aidiary.domain.model.Perspective
+import io.github.ixivpzz.aidiary.domain.model.PlaceScope
 import io.github.ixivpzz.aidiary.domain.model.ScannedPhoto
-import io.github.ixivpzz.aidiary.domain.model.SourceAsset
 import io.github.ixivpzz.aidiary.domain.repository.DiaryRepository
+import io.github.ixivpzz.aidiary.domain.repository.ObserverRepository
 import io.github.ixivpzz.aidiary.domain.repository.SettingsRepository
-import io.github.ixivpzz.aidiary.domain.usecase.BuildPromptUseCase
+import io.github.ixivpzz.aidiary.domain.usecase.EnsurePresetObserversUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.GenerateDiaryUseCase
+import io.github.ixivpzz.aidiary.domain.usecase.GenerateObserverDiaryUseCase
 import io.github.ixivpzz.aidiary.domain.usecase.ScanPhotosUseCase
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +46,8 @@ sealed interface GeneratePhase {
     ) : GeneratePhase
 
     data class Error(val error: AppError, val draftDiaryId: String?) : GeneratePhase
+
+    data class EmptyFacts(val observerName: String, val message: String) : GeneratePhase
 }
 
 sealed interface GenerateEvent {
@@ -58,6 +64,10 @@ data class GenerateUiState(
     val mediaNoticeMessage: String? = null,
     val isApiConfigured: Boolean = false,
     val activeDraftId: String? = null,
+    val availableObservers: List<Observer> = emptyList(),
+    val selectedObserverId: String? = null,
+    val selectedPlace: PlaceScope? = null,
+    val showObserverPicker: Boolean = false,
     val phase: GeneratePhase = GeneratePhase.Idle
 ) {
     val currentDatePhotos: List<ScannedPhoto>
@@ -65,8 +75,12 @@ data class GenerateUiState(
 
     val isGenerating: Boolean
         get() = phase is GeneratePhase.Generating
+
+    val selectedObserver: Observer?
+        get() = selectedObserverId?.let { id -> availableObservers.firstOrNull { it.id == id } }
 }
 
+@Suppress("LongParameterList")
 class GenerateViewModel(
     private val initialDiaryId: String?,
     private val scanPhotosUseCase: ScanPhotosUseCase,
@@ -74,7 +88,10 @@ class GenerateViewModel(
     private val diaryRepository: DiaryRepository,
     private val settingsRepository: SettingsRepository,
     private val todayDateProvider: () -> String = { DateUtils.todayLocalDate() },
-    private val clockMillis: () -> Long = { System.currentTimeMillis() }
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val observerRepository: ObserverRepository? = null,
+    private val ensurePresetObserversUseCase: EnsurePresetObserversUseCase? = null,
+    private val generateObserverDiaryUseCase: GenerateObserverDiaryUseCase? = null
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         GenerateUiState(
@@ -89,6 +106,7 @@ class GenerateViewModel(
 
     init {
         observeConfigStatus()
+        observeObservers()
         loadDraftIfRequested()
     }
 
@@ -179,6 +197,34 @@ class GenerateViewModel(
         _uiState.update { it.copy(userHint = hint) }
     }
 
+    fun openObserverPicker() {
+        if (_uiState.value.isGenerating) return
+        _uiState.update { it.copy(showObserverPicker = true) }
+    }
+
+    fun dismissObserverPicker() {
+        _uiState.update { it.copy(showObserverPicker = false) }
+    }
+
+    fun selectObserver(observerId: String?) {
+        _uiState.update { state ->
+            state.copy(
+                selectedObserverId = observerId,
+                showObserverPicker = false,
+                phase = resetTransientOutcome(state.phase)
+            )
+        }
+    }
+
+    fun selectPlace(place: PlaceScope?) {
+        _uiState.update { state ->
+            state.copy(
+                selectedPlace = place,
+                phase = resetTransientOutcome(state.phase)
+            )
+        }
+    }
+
     fun generateDiary() {
         val current = _uiState.value
         if (current.isGenerating) return
@@ -188,13 +234,27 @@ class GenerateViewModel(
             val assets = current.currentDatePhotos.map { photo ->
                 photo.toSourceAsset(diaryId = draftId.orEmpty())
             }
-            val outcome = generateDiaryUseCase.generate(
-                localDate = current.selectedDate,
-                assets = assets,
-                userHint = current.userHint.trim().ifEmpty { null },
-                existingDiaryId = draftId
-            )
-            handleGenerationOutcome(outcome)
+            val observer = current.selectedObserver
+            if (observer != null && generateObserverDiaryUseCase != null) {
+                val outcome = generateObserverDiaryUseCase.generate(
+                    observer = observer,
+                    localDate = current.selectedDate,
+                    assets = assets,
+                    userHint = current.userHint.trim().ifEmpty { null },
+                    defaultPlace = current.selectedPlace?.displayNameZh,
+                    perspective = Perspective.SECOND,
+                    existingDiaryId = draftId
+                )
+                handleObserverOutcome(outcome)
+            } else {
+                val outcome = generateDiaryUseCase.generate(
+                    localDate = current.selectedDate,
+                    assets = assets,
+                    userHint = current.userHint.trim().ifEmpty { null },
+                    existingDiaryId = draftId
+                )
+                handleGenerationOutcome(outcome)
+            }
         }
     }
 
@@ -239,6 +299,24 @@ class GenerateViewModel(
         }
     }
 
+    private fun observeObservers() {
+        val repo = observerRepository ?: return
+        viewModelScope.launch {
+            ensurePresetObserversUseCase?.invoke()
+            repo.observeAll().collect { observers ->
+                _uiState.update { state ->
+                    val validSelectedId = state.selectedObserverId?.takeIf { id ->
+                        observers.any { it.id == id }
+                    }
+                    state.copy(
+                        availableObservers = observers,
+                        selectedObserverId = validSelectedId
+                    )
+                }
+            }
+        }
+    }
+
     private fun loadDraftIfRequested() {
         val diaryId = initialDiaryId?.takeIf { it.isNotBlank() } ?: return
         viewModelScope.launch {
@@ -265,7 +343,8 @@ class GenerateViewModel(
                 state.copy(
                     selectedDate = draft.entry.localDate,
                     groupedPhotos = grouped,
-                    activeDraftId = draft.entry.id
+                    activeDraftId = draft.entry.id,
+                    selectedObserverId = draft.entry.observerId ?: state.selectedObserverId
                 )
             }
         }
@@ -313,58 +392,57 @@ class GenerateViewModel(
         }
     }
 
-    private fun mergeGroupedPhotos(
-        current: Map<String, List<ScannedPhoto>>,
-        incoming: Map<String, List<ScannedPhoto>>
-    ): Map<String, List<ScannedPhoto>> {
-        val combined = LinkedHashMap<String, MutableList<ScannedPhoto>>()
-        current.forEach { (date, photos) ->
-            combined.getOrPut(date) { mutableListOf() }.addAll(photos)
+    private suspend fun handleObserverOutcome(outcome: ObserverGenerationOutcome) {
+        when (outcome) {
+            is ObserverGenerationOutcome.Success -> {
+                _uiState.update { state ->
+                    state.copy(
+                        activeDraftId = outcome.diary.entry.id,
+                        phase = GeneratePhase.Success(
+                            diary = outcome.diary,
+                            highlights = emptyList()
+                        )
+                    )
+                }
+                _events.emit(GenerateEvent.NavigateToDetail(outcome.diary.entry.id))
+            }
+            is ObserverGenerationOutcome.EmptyFacts -> {
+                _uiState.update { state ->
+                    state.copy(
+                        phase = GeneratePhase.EmptyFacts(
+                            observerName = outcome.observer.name,
+                            message = outcome.userMessage
+                        )
+                    )
+                }
+            }
+            is ObserverGenerationOutcome.ParseFallbackDraft -> {
+                _uiState.update { state ->
+                    state.copy(
+                        activeDraftId = outcome.diary.entry.id,
+                        phase = GeneratePhase.ParseFallback(
+                            diaryId = outcome.diary.entry.id,
+                            localDate = outcome.diary.entry.localDate,
+                            editableTitle = outcome.diary.entry.title.orEmpty(),
+                            editableBody = outcome.rawText,
+                            userMessage = outcome.userMessage
+                        )
+                    )
+                }
+            }
+            is ObserverGenerationOutcome.Failure -> {
+                _uiState.update { state ->
+                    state.copy(
+                        activeDraftId = outcome.draftDiaryId ?: state.activeDraftId,
+                        phase = GeneratePhase.Error(
+                            error = outcome.error,
+                            draftDiaryId = outcome.draftDiaryId
+                        )
+                    )
+                }
+            }
         }
-        incoming.forEach { (date, photos) ->
-            combined.getOrPut(date) { mutableListOf() }.addAll(photos)
-        }
-        val comparator = compareBy<ScannedPhoto, Long?>(nullsLast()) { it.takenAt }.thenBy { it.uri }
-        val sortedResult = LinkedHashMap<String, List<ScannedPhoto>>(combined.size)
-        combined.keys.sortedDescending().forEach { date ->
-            sortedResult[date] = combined.getValue(date)
-                .distinctBy { it.uri }
-                .sortedWith(comparator)
-        }
-        return sortedResult
     }
-
-    private fun resetTransientOutcome(phase: GeneratePhase): GeneratePhase =
-        if (phase is GeneratePhase.Error || phase is GeneratePhase.ParseFallback) {
-            GeneratePhase.Idle
-        } else {
-            phase
-        }
-
-    private fun ScannedPhoto.toSourceAsset(diaryId: String): SourceAsset = SourceAsset(
-        id = id,
-        diaryId = diaryId,
-        kind = kind,
-        uri = uri,
-        takenAt = takenAt,
-        lat = lat,
-        lng = lng,
-        ocrText = ocrText,
-        hash = hash
-    )
-
-    private fun fallbackEntryShell(fallback: GeneratePhase.ParseFallback, now: Long): DiaryEntry = DiaryEntry(
-        id = fallback.diaryId,
-        localDate = fallback.localDate,
-        title = null,
-        bodyMd = "",
-        mood = null,
-        status = DiaryStatus.DRAFT,
-        model = null,
-        promptVersion = BuildPromptUseCase.PROMPT_VERSION,
-        createdAt = now,
-        updatedAt = now
-    )
 
     private companion object {
         const val EMPTY_TODAY_MESSAGE_ZH = "今天相册里还没有新照片，试试点「从相册选图」挑选吧"

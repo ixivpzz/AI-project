@@ -123,7 +123,10 @@ private fun NavGraphBuilder.generateDestination(navController: NavHostController
                         scanPhotosUseCase = container.scanPhotosUseCase,
                         generateDiaryUseCase = container.generateDiaryUseCase,
                         diaryRepository = container.diaryRepository,
-                        settingsRepository = container.settingsRepository
+                        settingsRepository = container.settingsRepository,
+                        observerRepository = container.observerRepository,
+                        ensurePresetObserversUseCase = container.ensurePresetObserversUseCase,
+                        generateObserverDiaryUseCase = container.generateObserverDiaryUseCase
                     )
                 }
             }
@@ -132,6 +135,7 @@ private fun NavGraphBuilder.generateDestination(navController: NavHostController
             viewModel = viewModel,
             onBack = { navController.popBackStack() },
             onOpenSettings = { navController.navigate(AiDiaryRoutes.SETTINGS) },
+            onOpenObservers = { navController.navigate(AiDiaryRoutes.OBSERVERS) },
             onDiaryGenerated = { createdDiaryId ->
                 navController.navigate(AiDiaryRoutes.detail(createdDiaryId)) {
                     popUpTo(AiDiaryRoutes.TIMELINE) { inclusive = false }
@@ -156,7 +160,9 @@ private fun NavGraphBuilder.detailDestination(navController: NavHostController, 
                 SimpleViewModelFactory {
                     DetailViewModel(
                         diaryId = diaryId,
-                        diaryRepository = container.diaryRepository
+                        diaryRepository = container.diaryRepository,
+                        observerRepository = container.observerRepository,
+                        rewriteDiaryVersionUseCase = container.rewriteDiaryVersionUseCase
                     )
                 }
             }
@@ -165,7 +171,12 @@ private fun NavGraphBuilder.detailDestination(navController: NavHostController, 
             viewModel = viewModel,
             onBack = { navController.popBackStack() },
             onResumeGenerate = { id -> navController.navigate(AiDiaryRoutes.generate(id)) },
-            onDeleted = { navController.popBackStack(AiDiaryRoutes.TIMELINE, inclusive = false) }
+            onDeleted = { navController.popBackStack(AiDiaryRoutes.TIMELINE, inclusive = false) },
+            onSwitchDiary = { targetId ->
+                navController.navigate(AiDiaryRoutes.detail(targetId)) {
+                    popUpTo(AiDiaryRoutes.TIMELINE) { inclusive = false }
+                }
+            }
         )
     }
 }

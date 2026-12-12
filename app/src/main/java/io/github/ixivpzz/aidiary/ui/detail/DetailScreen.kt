@@ -55,6 +55,7 @@ import io.github.ixivpzz.aidiary.ui.components.MarkdownDiaryBody
 import io.github.ixivpzz.aidiary.ui.components.MoodChip
 import io.github.ixivpzz.aidiary.ui.components.PhotoThumbnail
 import io.github.ixivpzz.aidiary.ui.components.StatusBadge
+import io.github.ixivpzz.aidiary.ui.observer.ObserverPersonaDialog
 
 private val ScreenHorizontalPadding = 20.dp
 private val SectionSpacing = 14.dp
@@ -75,7 +76,8 @@ fun DetailScreen(
     viewModel: DetailViewModel,
     onBack: () -> Unit,
     onResumeGenerate: (String) -> Unit,
-    onDeleted: () -> Unit
+    onDeleted: () -> Unit,
+    onSwitchDiary: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -83,6 +85,7 @@ fun DetailScreen(
         viewModel.events.collect { event ->
             when (event) {
                 DetailEvent.Deleted -> onDeleted()
+                is DetailEvent.SwitchDiary -> onSwitchDiary(event.diaryId)
             }
         }
     }
@@ -99,7 +102,14 @@ fun DetailScreen(
         onRequestDelete = viewModel::requestDelete,
         onDismissDelete = viewModel::dismissDelete,
         onConfirmDelete = viewModel::confirmDelete,
-        onResumeGenerate = onResumeGenerate
+        onResumeGenerate = onResumeGenerate,
+        onInspectPersona = viewModel::openPersonaDialog,
+        onDismissPersona = viewModel::dismissPersonaDialog,
+        onSelectVersion = onSwitchDiary,
+        onRewriteFirstPerson = viewModel::rewriteAsFirstPerson,
+        onRewriteRecordMode = viewModel::rewriteAsRecordMode,
+        onDismissSensitiveDay = viewModel::dismissSensitiveDayBanner,
+        onDismissRewriteError = viewModel::dismissRewriteError
     )
 }
 
@@ -117,7 +127,14 @@ fun DetailScreenContent(
     onRequestDelete: () -> Unit,
     onDismissDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
-    onResumeGenerate: (String) -> Unit
+    onResumeGenerate: (String) -> Unit,
+    onInspectPersona: () -> Unit = {},
+    onDismissPersona: () -> Unit = {},
+    onSelectVersion: (String) -> Unit = {},
+    onRewriteFirstPerson: () -> Unit = {},
+    onRewriteRecordMode: () -> Unit = {},
+    onDismissSensitiveDay: () -> Unit = {},
+    onDismissRewriteError: () -> Unit = {}
 ) {
     if (uiState.showDeleteDialog) {
         ConfirmActionDialog(
@@ -126,6 +143,12 @@ fun DetailScreenContent(
             confirmLabel = "删除",
             onConfirm = onConfirmDelete,
             onDismiss = onDismissDelete
+        )
+    }
+    if (uiState.showPersonaDialog && uiState.observer != null) {
+        ObserverPersonaDialog(
+            observer = uiState.observer,
+            onDismiss = onDismissPersona
         )
     }
 
@@ -153,7 +176,13 @@ fun DetailScreenContent(
             onTitleChange = onTitleChange,
             onBodyChange = onBodyChange,
             onMoodChange = onMoodChange,
-            onResumeGenerate = onResumeGenerate
+            onResumeGenerate = onResumeGenerate,
+            onInspectPersona = onInspectPersona,
+            onSelectVersion = onSelectVersion,
+            onRewriteFirstPerson = onRewriteFirstPerson,
+            onRewriteRecordMode = onRewriteRecordMode,
+            onDismissSensitiveDay = onDismissSensitiveDay,
+            onDismissRewriteError = onDismissRewriteError
         )
     }
 }
@@ -220,7 +249,13 @@ private fun DetailBody(
     onTitleChange: (String) -> Unit,
     onBodyChange: (String) -> Unit,
     onMoodChange: (DiaryMood) -> Unit,
-    onResumeGenerate: (String) -> Unit
+    onResumeGenerate: (String) -> Unit,
+    onInspectPersona: () -> Unit,
+    onSelectVersion: (String) -> Unit,
+    onRewriteFirstPerson: () -> Unit,
+    onRewriteRecordMode: () -> Unit,
+    onDismissSensitiveDay: () -> Unit,
+    onDismissRewriteError: () -> Unit
 ) {
     val diary = uiState.diary
     when {
@@ -243,8 +278,15 @@ private fun DetailBody(
         }
         else -> {
             DiaryReadContent(
+                uiState = uiState,
                 diary = diary,
                 onResumeGenerate = { onResumeGenerate(diary.entry.id) },
+                onInspectPersona = onInspectPersona,
+                onSelectVersion = onSelectVersion,
+                onRewriteFirstPerson = onRewriteFirstPerson,
+                onRewriteRecordMode = onRewriteRecordMode,
+                onDismissSensitiveDay = onDismissSensitiveDay,
+                onDismissRewriteError = onDismissRewriteError,
                 modifier = modifier
             )
         }
@@ -271,7 +313,18 @@ private fun DiaryMissingState(onBack: () -> Unit, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun DiaryReadContent(diary: DiaryWithAssets, onResumeGenerate: () -> Unit, modifier: Modifier = Modifier) {
+private fun DiaryReadContent(
+    uiState: DetailUiState,
+    diary: DiaryWithAssets,
+    onResumeGenerate: () -> Unit,
+    onInspectPersona: () -> Unit,
+    onSelectVersion: (String) -> Unit,
+    onRewriteFirstPerson: () -> Unit,
+    onRewriteRecordMode: () -> Unit,
+    onDismissSensitiveDay: () -> Unit,
+    onDismissRewriteError: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val entry = diary.entry
     val title = entry.title?.takeIf { it.isNotBlank() } ?: "未命名日记"
     Column(
@@ -280,6 +333,14 @@ private fun DiaryReadContent(diary: DiaryWithAssets, onResumeGenerate: () -> Uni
             .padding(horizontal = ScreenHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(SectionSpacing)
     ) {
+        DiaryObserverHeaderSections(
+            uiState = uiState,
+            currentDiaryId = entry.id,
+            onSelectVersion = onSelectVersion,
+            onRewriteRecordMode = onRewriteRecordMode,
+            onDismissSensitiveDay = onDismissSensitiveDay,
+            onInspectPersona = onInspectPersona
+        )
         DetailMetaHeader(
             localDate = entry.localDate,
             status = entry.status,
@@ -306,6 +367,17 @@ private fun DiaryReadContent(diary: DiaryWithAssets, onResumeGenerate: () -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        entry.unknowns?.takeIf { it.isNotBlank() }?.let { unknowns ->
+            DiaryUnknownsCard(unknowns = unknowns)
+        }
+        if (uiState.isObserverDiary) {
+            RewriteFirstPersonCard(
+                isRewriting = uiState.isRewriting,
+                errorMessage = uiState.rewriteErrorMessage,
+                onRewriteFirstPerson = onRewriteFirstPerson,
+                onDismissError = onDismissRewriteError
+            )
+        }
         if (entry.status == DiaryStatus.DRAFT) {
             Button(
                 onClick = onResumeGenerate,
@@ -326,6 +398,37 @@ private fun DiaryReadContent(diary: DiaryWithAssets, onResumeGenerate: () -> Uni
         }
         Spacer(modifier = Modifier.height(BottomSpacer))
     }
+}
+
+@Composable
+private fun DiaryObserverHeaderSections(
+    uiState: DetailUiState,
+    currentDiaryId: String,
+    onSelectVersion: (String) -> Unit,
+    onRewriteRecordMode: () -> Unit,
+    onDismissSensitiveDay: () -> Unit,
+    onInspectPersona: () -> Unit
+) {
+    if (uiState.versionGroup.size > 1) {
+        DiaryVersionSwitcherRow(
+            currentDiaryId = currentDiaryId,
+            versions = uiState.versionGroup,
+            observerNamesById = uiState.observerNamesById,
+            onSelectVersion = onSelectVersion
+        )
+    }
+    if (uiState.showSensitiveDayNotice) {
+        SensitiveDayNoticeCard(
+            isRewriting = uiState.isRewriting,
+            onSwitchToRecordMode = onRewriteRecordMode,
+            onDismiss = onDismissSensitiveDay
+        )
+    }
+    ObserverAttributionBanner(
+        observer = uiState.observer,
+        isObserverDiary = uiState.isObserverDiary,
+        onInspectPersona = onInspectPersona
+    )
 }
 
 @Composable
